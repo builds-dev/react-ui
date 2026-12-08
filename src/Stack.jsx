@@ -7,7 +7,11 @@ import React, {
 	useState
 } from 'react'
 import { map, map_all } from './util/react.js'
-import { to_css_value } from './length.js'
+import { compute_expand_height_relative } from './Expand_height.jsx'
+import {
+	compute_height_style_for_distant_relative,
+	compute_width_style_for_distant_relative
+} from './layout.js'
 import {
 	Box_child_computation_context,
 	Box_child_position_style_context
@@ -40,34 +44,6 @@ const assign_keys = elements =>
 				? x.key === null ? cloneElement(x, { key: index }) : x
 				: null
 		)
-
-const compute_style_for_distant_length = (length_name, min_length_name) => parent_px => length => {
-	const { type, value } = length
-	if (type === 'grow') {
-		return {
-			[length_name]: 'max-content',
-			[min_length_name]: value.factor > 0 ? parent_px : 'auto'
-		}
-	} else if (type === 'fill') {
-		return {
-			[length_name]: '0px',
-			[min_length_name]: value.factor > 0
-				? `min(${parent_px}px, ${to_css_value(value.maximum)})`
-				: '0px'
-		}
-	} else if (type === 'ratio') {
-		return {
-			[length_name]: parent_px * value + 'px'
-		}
-	} else {
-		return {
-			[length_name]: to_css_value(length)
-		}
-	}
-}
-
-const compute_style_for_distant_height = compute_style_for_distant_length ('height', 'minHeight')
-const compute_style_for_distant_width = compute_style_for_distant_length ('width', 'minWidth')
 
 const Representative = ({ node, origin_node, children }) => {
 	const [ node_height, set_node_height ] = useState(0)
@@ -107,11 +83,11 @@ const Representative = ({ node, origin_node, children }) => {
 	)
 
 	const box_child_height_style_context_value = map
-		(compute_style_for_distant_height)
+		(compute_height_style_for_distant_relative)
 		(node_height)
 
 	const box_child_width_style_context_value = map
-		(compute_style_for_distant_width)
+		(compute_width_style_for_distant_relative)
 		(node_width)
 
 	const box_child_position_style_context_value = map_all
@@ -127,11 +103,13 @@ const Representative = ({ node, origin_node, children }) => {
 		(position_offset, node_height, node_width)
 
 	// TODO: useMemo? All the child height/width context stuff is an inefficient mess.
-	const child_computation_context_value = (height, width) => [
-		box_child_height_style_context_value (height),
-		box_child_width_style_context_value (width),
-		identity
-	]
+	const child_computation_context_value = (height, width) => {
+		const height_style = box_child_height_style_context_value (height)
+		const width_style = box_child_width_style_context_value (width)
+		return height.type === 'expand'
+			? compute_expand_height_relative (height_style, width_style)
+			: [ height_style, width_style, identity ]
+	}
 
 	return (
 		<Box_child_computation_context.Provider value={child_computation_context_value}>

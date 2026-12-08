@@ -364,6 +364,19 @@ A relative has no effect on the size or position of its origin or its origin's c
 
 Relatives use properties `anchor_x` and `anchor_y` to express x and y position relative to the origin box.
 
+The [lengths](#length) of a relative refer to its origin, in place of a parent. A relative shares the length of its origin with nothing, so on either axis:
+
+- `px` is a number of pixels.
+- `ratio` is a ratio of the origin length, however the origin gets its length.
+- `content` is the length of the relative's content.
+- `grow` is the length of the relative's content, but no less than the origin length.
+- `fill` is the origin length, but no greater than `maximum`. A `ratio` given as `maximum` is a ratio of the origin length.
+- `expand` is the length of the relative's content, but no greater than the origin length.
+
+A `factor` of 0 means no growth for `grow`, and no length for `fill` and `expand`. Other factors mean nothing to a relative, because there is nothing for it to share length with.
+
+The height and width of a relative do not depend on each other, nor on its anchors.
+
 ```jsx
 import { Box } from '#ui'
 

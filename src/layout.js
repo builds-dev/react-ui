@@ -11,7 +11,7 @@ const compute_layout_length = (parent_length, length) =>
 	length.type === 'ratio' && parent_length.type === 'grow' ? 0 : to_css_value(length)
 
 /*
-	On an axis where an `expand` child does not share length with siblings (the cross axis of its parent, or either axis of a relative),
+	On the cross axis of its parent, an `expand` child does not share length with siblings:
 	its length is that of its content, but no more than the parent length.
 	As where length is shared, a factor of 0 is no length at all.
 */
@@ -78,37 +78,64 @@ const compute_style_for_cross_axis_width = (length, parent_length) => {
 	}
 }
 
-// TODO: get rid of all whiteSpace, since that will now be a concern of <Text>
-const compute_style_for_relative_length = (length_name, max_length_name, min_length_name, length) => {
-		const { type, value } = length
-		if (type === 'grow') {
-			return {
-				// `[length_name]: 'max-content'` prevents text wrapping due to the default value `min-content`
-				[length_name]: 'max-content',
-				whiteSpace: 'nowrap',
-				[min_length_name]: value.factor > 0 ? '100%' : 'auto'
-			}
-		} else if (type === 'fill') {
-			return {
-				whiteSpace: 'wrap',
-				// `[length_name]: 0` prevents content from growing this length.
-				[length_name]: '0',
-				// The desired length is instead expressed by `[min_length_name]`.
-				[min_length_name]: value.factor > 0
-					? `min(100%, ${to_css_value(value.maximum)})`
-					: '0px'
-			}
-		} else if (type === 'expand') {
-			return {
-				[max_length_name]: compute_expand_limit(value.factor)
-			}
-		} else {
-			return {
-				whiteSpace: 'wrap',
-				[length_name]: to_css_value(length)
-			}
+/*
+	The length of a relative, which is the same on both axes, because a relative shares the length of its origin with nothing:
+		px: the number of px
+		ratio: the ratio of the origin length
+		grow: the length of its content, but no less than the origin length
+		content (`grow ({ factor: 0 })`): the length of its content
+		fill: the origin length, but no greater than `maximum`
+		expand: the length of its content, but no greater than the origin length
+	A factor of 0 is no growth for `grow`, and no length for `fill` and `expand`. Other than that, factors mean nothing here.
+
+	`origin_length (ratio)` is the css value of a ratio of the origin length:
+	a percentage for a relative that is within its origin (`background`, `foreground`), where percentages refer to the origin,
+	and otherwise (`ascended`, `descended`) a number of px, from the measured length of the origin.
+
+	Content length is always stated (`max-content`), rather than left as `auto`:
+	an absolutely positioned box with `width: auto` is made to fit between where it is placed and the far edge of its containing block,
+	so the width of a relative would depend on its anchor, and a relative anchored to the far edge would be as narrow as its content can be made.
+	Nothing here involves `white-space`. Text wraps where a box is narrower than the text, and a box with content width never is.
+
+	For `height={expand}`, this is the style of the wrapper of the box (see `Expand_height.jsx`), and `height` is left as `auto` because the wrapper needs it to be.
+*/
+const compute_style_for_relative_length = (length_name, max_length_name, min_length_name) => origin_length => length => {
+	const { type, value } = length
+	if (type === 'grow') {
+		return {
+			[length_name]: 'max-content',
+			[min_length_name]: value.factor > 0 ? origin_length (1) : 'auto'
+		}
+	} else if (type === 'fill') {
+		return {
+			// `[length_name]: 0` prevents content from growing this length.
+			[length_name]: '0px',
+			// The desired length is instead expressed by `[min_length_name]`.
+			[min_length_name]: value.factor > 0
+				? `min(${origin_length (1)}, ${value.maximum.type === 'ratio' ? origin_length (value.maximum.value) : to_css_value(value.maximum)})`
+				: '0px'
+		}
+	} else if (type === 'expand') {
+		const limit = value.factor > 0 ? origin_length (1) : '0px'
+		return length_name === 'width'
+			? { width: 'max-content', maxWidth: limit }
+			: { maxHeight: limit }
+	} else if (type === 'ratio') {
+		return {
+			[length_name]: origin_length (value)
+		}
+	} else {
+		return {
+			[length_name]: to_css_value(length)
 		}
 	}
+}
+
+const compute_height_style_for_relative = compute_style_for_relative_length ('height', 'maxHeight', 'minHeight')
+const compute_width_style_for_relative = compute_style_for_relative_length ('width', 'maxWidth', 'minWidth')
+
+const percentage_of_origin = ratio => ratio * 100 + '%'
+const px_of_origin = origin_px => ratio => origin_px * ratio + 'px'
 
 export const compute_position_style_for_relative_child = (
 	anchor_x,
@@ -126,11 +153,13 @@ export const compute_position_style_for_relative_child = (
 			`translate3d(calc(${anchor_x[0] * -100}% + ${offset_x}px), calc(${anchor_y[0] * -100}% + ${offset_y}px), 0)`
 })
 
-export const compute_height_style_for_relative_child = height =>
-	compute_style_for_relative_length('height', 'maxHeight', 'minHeight', height)
+// relatives within their origin: `background`, `foreground`
+export const compute_height_style_for_relative_child = compute_height_style_for_relative (percentage_of_origin)
+export const compute_width_style_for_relative_child = compute_width_style_for_relative (percentage_of_origin)
 
-export const compute_width_style_for_relative_child = width =>
-	compute_style_for_relative_length('width', 'maxWidth', 'minWidth', width)
+// relatives outside of their origin, given its measured length: `ascended`, `descended`
+export const compute_height_style_for_distant_relative = origin_px => compute_height_style_for_relative (px_of_origin (origin_px))
+export const compute_width_style_for_distant_relative = origin_px => compute_width_style_for_relative (px_of_origin (origin_px))
 
 /*
 	The length of an `expand` child is that of its content, but no more than `factor * level`,

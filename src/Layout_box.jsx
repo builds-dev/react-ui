@@ -49,16 +49,13 @@ export const combine_component_styles = (
 	...prop_style
 })
 
-const relative_child_computation_context_value = (height, width) =>
-	height.type === 'expand'
-		?
-			compute_expand_height_relative (height, width)
-		:
-			[
-				compute_height_style_for_relative_child (height),
-				compute_width_style_for_relative_child (width),
-				identity
-			]
+const relative_child_computation_context_value = (height, width) => {
+	const height_style = compute_height_style_for_relative_child (height)
+	const width_style = compute_width_style_for_relative_child (width)
+	return height.type === 'expand'
+		? compute_expand_height_relative (height_style, width_style)
+		: [ height_style, width_style, identity ]
+}
 
 const with_default_key = (x, default_key) => x.key === null ? React.cloneElement(x, { key: default_key }) : x
 const prepare_relatives = relatives =>

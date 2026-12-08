@@ -3,11 +3,9 @@ import { css } from '@linaria/core'
 import {
 	compute_height_style_for_layout_x_child,
 	compute_height_style_for_layout_y_child,
-	compute_height_style_for_relative_child,
 	compute_style_for_expand_height_wrapper,
 	compute_width_style_for_layout_x_child,
 	compute_width_style_for_layout_y_child,
-	compute_width_style_for_relative_child,
 	supports_max_content_height
 } from './layout.js'
 import { distribute_expand_height } from './expand_height_distribution.js'
@@ -17,14 +15,17 @@ import { identity } from './util/identity.js'
 	A box with `height={expand}` is the only child of a wrapper, and the wrapper takes the place of the box in its parent.
 	The wrapper is always the same size as the box, so nothing else about the box is different.
 
-	The height of the wrapper is the height of the box's content, limited by the parent, and the wrapper is a grid with a single row and column that the box fills.
+	The height of the wrapper is the height of the box's content, limited by the parent, and the box fills the wrapper.
 	This is what makes the height of the box definite to its children in every case, as it has to be for percentage lengths to mean anything to them.
 	A box whose own height is `auto` with a `max-height` has no definite height, even when `max-height` is what determines its height.
 
+	For a child of a row or column, the wrapper is a grid with a single row and column:
 	- The column is `100%` rather than `1fr` because that leaves the wrapper with the same minimum and maximum content width as the box.
 	- As a child of a column, the row is no taller than content, because where height is distributed by `expand_height_distribution.js`,
 		the wrapper can be given more height than content, and the box must not be taller than its content.
 	- Otherwise, the wrapper's `max-height` is a percentage of its parent. `1fr` is the track size for which browsers account for `max-height` when the height of a grid is `auto`.
+
+	For a relative, the wrapper is a flex row (see `relative_wrapper`).
 */
 const wrapper_css = `
 	box-sizing: border-box;
@@ -53,7 +54,24 @@ const wrapper_limited_by_parent = css`
 	grid-template-rows: minmax(0, 1fr);
 `
 
-// The wrapper's row has a fixed minimum of 0, so this is only to be explicit that the box can be shorter than its content.
+/*
+	The wrapper of a relative is not a grid:
+	a relative within its origin is absolutely positioned, so the percentage of its `max-height` refers to the height of its origin including padding,
+	but WebKit sizes the row of an absolutely positioned grid from the height excluding padding.
+	It is a flex row instead. The box is stretched to the height of the row's line, which is the height of the box's content, limited by the wrapper's `max-height`,
+	and the height of a stretched child of a row is definite.
+*/
+const relative_wrapper = css`
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: row;
+	align-items: stretch;
+`
+
+// The box fills the wrapper, whose width is that of the relative.
+const relative_box_width_style = { flex: 'none', minWidth: '0', width: '100%' }
+
+// The box can be shorter than its content.
 const box_height_style = { minHeight: '0' }
 
 const Distributed_column_child_wrapper = ({ children, factor, style }) => {
@@ -98,21 +116,23 @@ const wrap_row_child = (parent_height, parent_width, child_height, child_width) 
 	</div>
 
 /*
+	The wrapper of a relative has the lengths and the position of the relative, and the box fills it.
 	The position of a relative is in the style of the box, and has to be that of the wrapper instead.
 	The percentages of its `transform` refer to its own size, which is the same for the wrapper as for the box.
 */
-const wrap_relative = (height, width) => component => {
-	const { left, position, top, transform, ...style } = component.props.style
+const wrap_relative = (height_style, width_style) => component => {
+	const { display, left, position, top, transform, ...style } = component.props.style
 	return (
 		<div
-			className={wrapper_limited_by_parent}
+			className={relative_wrapper}
 			style={{
+				display,
 				left,
 				position,
 				top,
 				transform,
-				...compute_height_style_for_relative_child (height),
-				...compute_width_style_for_relative_child (width)
+				...height_style,
+				...width_style
 			}}
 		>
 			{cloneElement(component, { style: { ...style, position: 'relative' } })}
@@ -126,10 +146,11 @@ export const compute_expand_height_row_child = (parent_height, parent_width) => 
 	wrap_row_child (parent_height, parent_width, child_height, child_width)
 ]
 
-export const compute_expand_height_relative = (height, width) => [
+// `height_style` and `width_style` are the styles the relative would have for its lengths, which its wrapper has instead.
+export const compute_expand_height_relative = (height_style, width_style) => [
 	box_height_style,
-	null,
-	wrap_relative (height, width)
+	relative_box_width_style,
+	wrap_relative (height_style, width_style)
 ]
 
 // TODO: expressions within this and/or the functions it calls could `useMemo`
