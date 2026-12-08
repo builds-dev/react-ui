@@ -6,12 +6,14 @@ import commonjs from '@rollup/plugin-commonjs'
 import replace from '@rollup/plugin-replace'
 import glob_module_files from 'glob-module-file'
 import _linaria from '@linaria/rollup'
-import babel_config from './.babelrc.json' with { type: 'json' }
 import postcss from 'rollup-plugin-postcss'
 import virtual from '@rollup/plugin-virtual'
+import { readFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 const linaria = _linaria.default
+// Read rather than imported, because the syntax for importing json differs between versions of node (`assert` until 21, `with` from 18.20 / 20.10).
+const babel_config = JSON.parse(readFileSync(new URL('./.babelrc.json', import.meta.url)))
 import * as playwright from 'playwright'
 
 export default async () => ({
