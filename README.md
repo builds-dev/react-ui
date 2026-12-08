@@ -266,11 +266,39 @@ Siblings with `grow ({ factor: 1 })` will grow by equal amounts.
 
 ##### `expand`, `expand({ factor = 1 })`
 
-**NOTE:** `expand` does not work as a value of `height` on children of `Column` due to implementation difficulty. Help is welcome!
-
-`expand` means the length is expanded by content, within a portion of parent length, which is distributed according to `factor`.
+`expand` means to be the same length as content, but no greater than a portion of parent length, which is distributed according to `factor`.
 
 `expand` is shorthand for `expand ({ factor: 1 })`
+
+When there is enough parent length for every `expand` sibling to be the length of its content, each is, and the length that remains is for `grow` and `fill` siblings.
+
+When there is not, the parent length not claimed by other siblings (px lengths, `content` lengths, and the content lengths of `grow` siblings) is distributed among the `expand` siblings in proportion to `factor`. A sibling whose content is shorter than its portion is the length of its content, and the length it does not need is distributed among the others in the same way. `fill` siblings get no length.
+
+```jsx
+import { Box, Column, expand } from '#ui'
+
+<Column height={300}>
+	{/* The content of this box is shorter than its portion, so it has a height of 20. */}
+	<Box height={expand}>
+		<Box height={20}></Box>
+	</Box>
+	{/* The remaining 280 is distributed to these in proportion to factor, so they have heights of 70 and 210. */}
+	<Box height={expand}>
+		<Box height={500}></Box>
+	</Box>
+	<Box height={expand ({ factor: 3 })}>
+		<Box height={500}></Box>
+	</Box>
+</Column>
+```
+
+Factors only have meaning relative to each other: factors of `0.5` and `1` distribute length the same as factors of `1` and `2`. A box with `expand ({ factor: 0 })` has no length.
+
+Where a box does not share parent length with its siblings (the height of a child of a `Row`, the width of a child of a `Column`, and both lengths of a [relative](#relatives)), `expand` means to be the same length as content, but no greater than the parent length.
+
+A box with `height={expand}` is rendered within another element of the same size, which takes its place in its parent. That is what allows the height of the box to be known to its children in all cases.
+
+**NOTE:** Distributing height among `expand` children of a `Column` depends on browsers implementing `max-height: max-content` for children of a flex column. Chromium and WebKit do. Firefox does not yet ([bug 1672559](https://bugzilla.mozilla.org/show_bug.cgi?id=1672559)), so there, when a `Column` has more than one `expand` child, the browser still computes every length, but which children are limited to the height of their content and which to their portion is determined by script, whenever the lengths involved change, after layout and before paint. The lengths painted are the same as in other browsers. The differences are that code that measures boxes immediately after changing them, without waiting for a frame, can see lengths that are not final, and that script does not run when a page is laid out for print.
 
 ##### `fill`, `fill ({ factor = 1, maximum = Infinity })`
 

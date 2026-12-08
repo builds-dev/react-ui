@@ -2,7 +2,6 @@ import { content } from './length.js'
 import { to_css_value } from './length.js'
 import { css } from '@linaria/core'
 import * as align from './align.js'
-import { identity } from './util/identity.js'
 
 /*
 	ratio of main axis of a content-sized parent is incoherent - the parent's size is based on the child, and the child is expressing a ratio of the parent's size.
@@ -10,6 +9,13 @@ import { identity } from './util/identity.js'
 */
 const compute_layout_length = (parent_length, length) =>
 	length.type === 'ratio' && parent_length.type === 'grow' ? 0 : to_css_value(length)
+
+/*
+	On an axis where an `expand` child does not share length with siblings (the cross axis of its parent, or either axis of a relative),
+	its length is that of its content, but no more than the parent length.
+	As where length is shared, a factor of 0 is no length at all.
+*/
+const compute_expand_limit = factor => factor > 0 ? '100%' : '0px'
 
 const compute_style_for_cross_axis_height = (length, parent_length) => {
 		const { type, value } = length
@@ -33,7 +39,7 @@ const compute_style_for_cross_axis_height = (length, parent_length) => {
 			}
 		} else if (type === 'expand') {
 			return {
-				maxHeight: '100%'
+				maxHeight: compute_expand_limit(value.factor)
 			}
 		} else {
 			return {
@@ -63,7 +69,7 @@ const compute_style_for_cross_axis_width = (length, parent_length) => {
 		}
 	} else if (type === 'expand') {
 		return {
-			maxWidth: '100%'
+			maxWidth: compute_expand_limit(value.factor)
 		}
 	} else {
 		return {
@@ -94,7 +100,7 @@ const compute_style_for_relative_length = (length_name, max_length_name, min_len
 			}
 		} else if (type === 'expand') {
 			return {
-				[max_length_name]: '100%'
+				[max_length_name]: compute_expand_limit(value.factor)
 			}
 		} else {
 			return {
@@ -126,6 +132,37 @@ export const compute_height_style_for_relative_child = height =>
 export const compute_width_style_for_relative_child = width =>
 	compute_style_for_relative_length('width', 'maxWidth', 'minWidth', width)
 
+/*
+	The length of an `expand` child is that of its content, but no more than `factor * level`,
+	where `level` is the same for all of the `expand` children of the parent, and is as great as their parent has length for.
+	So a child whose content is shorter than `factor * level` leaves the difference to its `expand` siblings,
+	and whatever is left when all are the length of their content is for `grow` and `fill` siblings.
+
+	- `max-[length]: max-content` limits the length to that of content.
+	- flex-basis is `factor *` the parent length, and so the children's lengths begin in proportion to factor.
+	- When there is too little space for that, only `expand` children shrink, and in proportion to flex-basis, so their lengths remain in proportion to factor.
+	- When there is more space than that, they grow in proportion to factor, and `expand_priority` is great enough that `grow` and `fill` siblings get none of the space until all `expand` children are the length of their content.
+	- Either way, a child that reaches the length of its content stops there, and the others continue.
+	- When the parent length is not definite, the flex-basis is treated as `content`.
+
+	A factor of 0 is no length at all, whether or not the parent length is definite.
+*/
+export const expand_priority = 1e12
+
+const compute_style_for_main_axis_expand = (max_length_name, min_length_name) => factor =>
+	factor > 0
+		?
+			{
+				flex: `${factor * expand_priority} 1 ${factor * 100}%`,
+				[max_length_name]: 'max-content',
+				[min_length_name]: '0'
+			}
+		:
+			{
+				flex: '0 0 0px',
+				[min_length_name]: '0'
+			}
+
 const compute_style_for_x_main_axis_length = parent_length => length => {
 		const { type, value } = length
 		if (type === 'grow') {
@@ -145,11 +182,7 @@ const compute_style_for_x_main_axis_length = parent_length => length => {
 				minWidth: 0
 			}
 		} else if (type === 'expand') {
-			return {
-				flex: `0 ${1 / value.factor} 100%`,
-				maxWidth: 'max-content',
-				minWidth: '0'
-			}
+			return compute_style_for_main_axis_expand ('maxWidth', 'minWidth') (value.factor)
 		} else {
 			return {
 				/*
@@ -163,7 +196,60 @@ const compute_style_for_x_main_axis_length = parent_length => length => {
 		}
 	}
 
-// This would ideally be the same as for the x axis, but `expand` is problematic.
+/*
+	On the y axis, `expand` needs `max-height: max-content` to mean "no taller than content" on a child of a flex column.
+	Chromium and WebKit implement that. Firefox (as of 158) accepts the value, but treats it as `none`: https://bugzilla.mozilla.org/show_bug.cgi?id=1672559
+	Because the value is valid either way, the only way to know whether it is implemented is to try it.
+	Where it is not implemented, height is distributed to `expand` children as described in `expand_height_distribution.js`.
+*/
+let max_content_height_is_supported
+export const supports_max_content_height = () => {
+	if (max_content_height_is_supported === undefined && typeof document !== 'undefined') {
+		const parent = document.createElement('div')
+		const child = document.createElement('div')
+		const content = document.createElement('div')
+		parent.style.cssText = 'display: flex; flex-direction: column; height: 2px; position: absolute; visibility: hidden;'
+		child.style.cssText = 'flex: 0 0 2px; max-height: max-content;'
+		content.style.cssText = 'height: 1px;'
+		child.appendChild(content)
+		parent.appendChild(child)
+		document.documentElement.appendChild(parent)
+		const height = child.offsetHeight
+		parent.remove()
+		/*
+			The height of the child is that of its content (1) if `max-height: max-content` is implemented, and otherwise its flex-basis (2).
+			It is 0 if the document is not being rendered (e.g. in an iframe that is not displayed), in which case the answer is not yet known.
+		*/
+		if (height > 0) {
+			max_content_height_is_supported = height === 1
+		}
+	}
+	return max_content_height_is_supported === true
+}
+
+// For tests: makes `supports_max_content_height` return the given value, or determine the actual value again if given `undefined`.
+export const override_max_content_height_support = value => {
+	max_content_height_is_supported = value
+}
+
+/*
+	`height={expand}` is not applied to a box itself, but to a wrapper of it (see `Expand_height.jsx`).
+	This is the style of the wrapper of a child of a column.
+	Where `max-height: max-content` is not implemented, the wrapper's `flex` is determined by `expand_height_distribution.js`.
+	In that case, `max-height: 100%` is always true of an `expand` child, but stating it is necessary:
+	without it, WebKit does not shrink the wrapper when the parent has `contain: size` (which only matters to a version of WebKit in which `max-height: max-content` is not implemented).
+*/
+export const compute_style_for_expand_height_wrapper = factor =>
+	factor > 0 && !supports_max_content_height()
+		?
+			{
+				maxHeight: '100%',
+				minHeight: '0'
+			}
+		:
+			compute_style_for_main_axis_expand ('maxHeight', 'minHeight') (factor)
+
+// This is the same as for the x axis, except that for `expand`, it is the style of the wrapper of the box, rather than of the box.
 const compute_style_for_y_main_axis_length = parent_length => length => {
 		const { type, value } = length
 		if (type === 'grow') {
@@ -177,14 +263,7 @@ const compute_style_for_y_main_axis_length = parent_length => length => {
 				minHeight: 0
 			}
 		} else if (type === 'expand') {
-			/*
-				TODO: this only produces the desired behavior when there is only a single child (e.g. Box)
-			*/
-			return {
-				flex: `0 ${1 / value.factor} auto`,
-				maxHeight: '100%',
-				minHeight: '0'
-			}
+			return compute_style_for_expand_height_wrapper (value.factor)
 		} else {
 			return {
 				/*
@@ -296,21 +375,3 @@ export const row = css`
 	${layout_box_child_css}
 	flex-direction: row;
 `
-
-// TODO: expressions within this and/or the functions it calls could `useMemo`
-export const use_computation_x_context_value = (height, width) =>
-	(child_height, child_width) =>
-		[
-			compute_height_style_for_layout_x_child (height) (child_height),
-			compute_width_style_for_layout_x_child (width) (child_width),
-			identity
-		]
-
-// TODO: expressions within this and/or the functions it calls could `useMemo`
-export const use_computation_y_context_value = (height, width) =>
-	(child_height, child_width) =>
-		[
-			compute_height_style_for_layout_y_child (height) (child_height),
-			compute_width_style_for_layout_y_child (width) (child_width),
-			identity
-		]

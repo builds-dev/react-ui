@@ -5,6 +5,7 @@ import {
 	compute_height_style_for_layout_x_child,
 	compute_width_style_for_layout_x_child,
 } from './layout.js'
+import { compute_expand_height_row_child } from './Expand_height.jsx'
 import { Layout_box } from './Layout_box.jsx'
 import { css } from '@linaria/core'
 import { identity } from './util/identity.js'
@@ -45,17 +46,25 @@ const not_wrapped = (height, width) => (child_height, child_width) => [
 ]
 
 // TODO: expressions within this and/or the functions it calls could `useMemo`
-const use_computation_context_value = (height, width) =>
-	(height.type === 'grow'
+export const use_computation_x_context_value = (height, width) => {
+	const compute = (height.type === 'grow'
 		? wrap_height_fill_child
 		: not_wrapped
 	)
 	(height, width)
+	const compute_expand_height = compute_expand_height_row_child (height, width)
+	return (child_height, child_width) =>
+		(child_height.type === 'expand'
+			? compute_expand_height
+			: compute
+		)
+		(child_height, child_width)
+}
 
 export const Row = forwardRef((props, ref) =>
 	<Layout_box
 		compute_style_as_layout_parent={compute_style_for_layout_x_parent}
-		use_computation_context_value={use_computation_context_value}
+		use_computation_context_value={use_computation_x_context_value}
 		layout_class_name={row}
 		ref={ref}
 			{...props}

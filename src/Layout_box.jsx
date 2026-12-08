@@ -20,6 +20,7 @@ import {
 	compute_position_style_for_relative_child
 } from './layout.js'
 import * as align from './align.js'
+import { compute_expand_height_relative } from './Expand_height.jsx'
 import { padding_to_css } from './lib.js'
 import { Stack_context } from './Stack.jsx'
 import { map, map_all } from './util/react.js'
@@ -48,11 +49,16 @@ export const combine_component_styles = (
 	...prop_style
 })
 
-const relative_child_computation_context_value = (height, width) => [
-	compute_height_style_for_relative_child (height),
-	compute_width_style_for_relative_child (width),
-	identity
-]
+const relative_child_computation_context_value = (height, width) =>
+	height.type === 'expand'
+		?
+			compute_expand_height_relative (height, width)
+		:
+			[
+				compute_height_style_for_relative_child (height),
+				compute_width_style_for_relative_child (width),
+				identity
+			]
 
 const with_default_key = (x, default_key) => x.key === null ? React.cloneElement(x, { key: default_key }) : x
 const prepare_relatives = relatives =>
