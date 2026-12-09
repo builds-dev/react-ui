@@ -8,11 +8,34 @@ Inspired by [elm-ui](https://github.com/mdgriffith/elm-ui).
 
 ### mount
 
-#### `mount_to_body (options) (layout_box)`
+A UI is mounted in a container: the viewport, or an element. Its root, a [layout box](#layout-boxes), is laid out as the child of a row whose height and width are those of the container, or those of the UI where it is larger, as a page grows to fit its content. So a root with `fill` lengths has the size of the container, and one with `content` lengths the size of its content.
 
-Mounts a [layout box](#layout-boxes) to the dom body, within a `Stack`.
+Mounting adds one element to the page, and changes nothing else but what `mount_to_body` says, so any number of UIs can be mounted, in the same container or one within another, and each is laid out as it would be alone, within a `Stack` of its own.
 
-Options are not implemented yet, so pass an empty object.
+Each returns `{ render, unmount }`: `render (props)` renders the component with `props`, and `unmount ()` unmounts it and removes what mounting added.
+
+```jsx
+import { Box, fill, mount_to_body } from '#ui'
+
+const { render, unmount } = mount_to_body ({}) (({ name }) =>
+	<Box width={fill} height={fill}>Hello, {name}</Box>
+)
+render({ name: 'world' })
+```
+
+#### `mount_to_body (options) (component)`
+
+The container is the viewport. The UI is in the body's flow, as the content of a page is, so where it is taller or wider than the viewport the document scrolls, as any page does. While a UI is mounted to it, the body has no margin or padding, by a rule that the application's own style for the body overrides.
+
+The container is at least as tall as the viewport with the browser's interface shown (`svh`), so on a phone a page that fits does not reach below the screen.
+
+`options.document` is the document whose viewport to mount in, such as an iframe's (default: the document the library is evaluated in).
+
+#### `mount_to_element (element) (options) (component)`
+
+The container is the element's content box. The element is left as it is, and what mounting adds is its last child. Where a length of the element comes from its content, a root with `fill` length on that axis has none, as for any child of a box whose length comes from its content.
+
+The element can be in a shadow root, in another document, or within another UI.
 
 ### Layout boxes
 
