@@ -39,8 +39,8 @@ export const use_local_browsers = names => {
 	process.env.PLAYWRIGHT_BROWSERS_PATH = join(local, 'browsers')
 	process.env.TMPDIR = join(local, 'tmp')
 	mkdirSync(process.env.TMPDIR, { recursive: true })
-	// `install` fetches only the browsers that are not there yet. Its warning about the system's libraries is left to `provide_webkit_libraries`.
-	const result = spawnSync(process.execPath, [ join(root, 'node_modules/playwright-core/cli.js'), 'install', ...names ], {
+	// `install` fetches only the browsers that are not there yet, and of Chromium only its headless shell, which is all that runs here. Its warning about the system's libraries is left to `provide_webkit_libraries`.
+	const result = spawnSync(process.execPath, [ join(root, 'node_modules/playwright-core/cli.js'), 'install', '--only-shell', ...names ], {
 		env: { ...process.env, PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: '1' },
 		stdio: [ 'ignore', 'inherit', 'pipe' ],
 		encoding: 'utf8'
