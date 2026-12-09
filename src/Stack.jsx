@@ -160,16 +160,23 @@ export const Stack = ({ children }) => {
 
 				state.members.set(node, index)
 				state.indexes.set(index, node)
+				state.ascendant_groups[index] = undefined
+				state.descendant_groups[index] = undefined
 
 				return {
 					update_ascendants: ascendants => {
 						const index = state.members.get(node)
-						state.ascendant_groups[index] = <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(ascendants)}</Representative>
+						// A box with no ascendants (but some descendants) has no group, rather than an empty one, which would still follow the box from frame to frame.
+						state.ascendant_groups[index] = ascendants.length
+							? <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(ascendants)}</Representative>
+							: undefined
 						set_ascendants(state.ascendant_groups.flat())
 					},
 					update_descendants: descendants => {
 						const index = state.members.get(node)
-						state.descendant_groups[index] = <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(descendants)}</Representative>
+						state.descendant_groups[index] = descendants.length
+							? <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(descendants)}</Representative>
+							: undefined
 						set_descendants(state.descendant_groups.flat())
 					},
 					unregister: () => {

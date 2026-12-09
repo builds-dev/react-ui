@@ -194,50 +194,51 @@ export const Layout_box = forwardRef((
 	const stack = useContext(Stack_context)
 	const [ state ] = useState(create_object)
 
+	/*
+		A box is registered with its `Stack` while it has `ascended` or `descended` relatives.
+		Whether it is registered, with which node, and which of its relatives the `Stack` has, is decided from the current relatives and node every time either changes:
+		what is decided must not depend on which relatives a box had at some earlier render.
+		A box whose node changes is registered again with the new node.
+	*/
 	useEffect(
 		() => {
-			if (!ref.current) {
+			const node = ref.current
+			if (state.stack && state.stack_node !== node) {
+				state.stack.unregister()
+				state.stack = null
+			}
+			if (!node || (!ascended?.length && !descended?.length)) {
+				if (state.stack) {
+					state.stack.unregister()
+					state.stack = null
+				}
 				return
 			}
-			if (ascended && ascended.length && !state.stack) {
-				state.stack = stack.register(ref.current)
+			if (!state.stack) {
+				state.stack = stack.register(node)
+				state.stack_node = node
+				state.stack_ascended = undefined
+				state.stack_descended = undefined
 			}
-			if (state.stack) {
+			if (ascended !== state.stack_ascended) {
+				state.stack_ascended = ascended
 				state.stack.update_ascendants(ascended || [])
 			}
-			return () => {
-				if (state.stack && !ascended?.length && !descended?.length) {
-					state.stack.unregister()
-					state.stack = null
-				}
-			}
-		},
-		[ ascended, ref.current ]
-	)
-
-	useEffect(
-		() => {
-			if (!ref.current) {
-				return
-			}
-			if (descended && descended.length && !state.stack) {
-				state.stack = stack.register(ref.current)
-			}
-			if (state.stack) {
+			if (descended !== state.stack_descended) {
+				state.stack_descended = descended
 				state.stack.update_descendants(descended || [])
 			}
-			return () => {
-				if (state.stack && !ascended?.length && !descended?.length) {
-					state.stack.unregister()
-					state.stack = null
-				}
-			}
 		},
-		[ descended, ref.current ]
+		[ ascended, descended, ref.current ]
 	)
 
 	useEffect(
-		() => () => state.stack && state.stack.unregister(),
+		() => () => {
+			if (state.stack) {
+				state.stack.unregister()
+				state.stack = null
+			}
+		},
 		[]
 	)
 
