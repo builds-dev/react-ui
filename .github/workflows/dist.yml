@@ -8,7 +8,7 @@ jobs:
   dist:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           ref: dist
           fetch-depth: 0
@@ -16,11 +16,13 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
       - run: git merge origin/main
-      - uses: actions/setup-node@v3
+      - uses: actions/setup-node@v4
         with:
-          node-version: 19.x
+          node-version: 24.x
       - run: npm ci
-      - run: npm test
+      # The libraries of the system that Playwright's browsers use. `npm test` fetches the browsers into local/.
+      - run: sudo env "PATH=$PATH" node node_modules/playwright-core/cli.js install-deps chromium firefox webkit
+      - run: npm test -- --react=all
       - run: npm run build
       - run: |
           git add --force ./dist

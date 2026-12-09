@@ -467,3 +467,18 @@ const App = () => {
 	</>
 }
 ```
+
+## React and Preact
+
+The library works with React 18 and 19, and with Preact through `preact/compat`. For Preact, alias `react` and `react-dom` to `preact/compat`, and `react-dom/client` to `preact/compat/client`, as [Preact's documentation](https://preactjs.com/guide/v10/getting-started#aliasing-react-to-preact) describes. `react` and `react-dom` are optional peer dependencies, so they are not installed beside Preact.
+
+## Development
+
+Only Node.js (20 or later) and npm are needed. After `npm install`:
+
+- `npm test` runs the tests in Chromium, Firefox and WebKit (Playwright's builds of them), with React 19. `npm test -- --react=all` runs them with React 18 and Preact as well, `--browsers=firefox` in one browser, and `npm test -- test/stack` (a file, a directory, or a glob) only some of them.
+- `npm run debug -- test/expand.x.jsx` serves tests, or pages for trying things (`*.x.jsx`), at http://localhost:10001, and reloads them when a file changes. What they render is left mounted, to be inspected.
+- `npm run build` builds `dist/`.
+- `npm run bench` compares how long two versions of the library take, and `npm run equivalence` whether they render the same documents (see `bench/run.js` and `bench/equivalence.js`).
+
+What these fetch (the browsers, and React 18 for its tests) and everything they write is in `local/`, which is not committed. Playwright's WebKit for Linux uses some of the system's libraries: where the system lacks any and has apt (Debian, Ubuntu), `npm test` downloads their packages, without installing them, and puts their libraries beside WebKit in `local/`.
