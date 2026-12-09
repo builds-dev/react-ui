@@ -7,15 +7,16 @@ import {
 } from './layout.js'
 import { compute_expand_height_row_child } from './Expand_height.jsx'
 import { render_layout_box } from './Layout_box.jsx'
-import { css } from '@linaria/core'
+import { define_class } from './style_sheet.js'
 import { identity } from './util/identity.js'
 
-const row_height_fill_child_wrapper = css`
+const row_height_fill_child_wrapper = define_class('row_height_fill_child_wrapper', `
 	align-self: stretch;
-	& > * {
+`, {
+	'& > *': `
 		height: 100%;
-	}
-`
+	`
+})
 
 const wrap = (component, parent_width, child_width) =>
 	<div

@@ -1,5 +1,5 @@
 import React, { cloneElement, useLayoutEffect, useRef } from 'react'
-import { css } from '@linaria/core'
+import { define_class } from './style_sheet.js'
 import {
 	compute_height_style_for_layout_x_child,
 	compute_height_style_for_layout_y_child,
@@ -39,20 +39,18 @@ const column_child_wrapper_css = `
 	grid-template-rows: minmax(0, max-content);
 `
 
-const column_child_wrapper = css`
-	${column_child_wrapper_css}
-`
+const column_child_wrapper = define_class('column_child_wrapper', column_child_wrapper_css)
 
 // This `flex` is the default mode described in `expand_height_distribution.js`.
-const distributed_column_child_wrapper = css`
+const distributed_column_child_wrapper = define_class('distributed_column_child_wrapper', `
 	${column_child_wrapper_css}
 	flex: 0 1 auto;
-`
+`)
 
-const wrapper_limited_by_parent = css`
+const wrapper_limited_by_parent = define_class('wrapper_limited_by_parent', `
 	${wrapper_css}
 	grid-template-rows: minmax(0, 1fr);
-`
+`)
 
 /*
 	The wrapper of a relative is not a grid:
@@ -61,12 +59,12 @@ const wrapper_limited_by_parent = css`
 	It is a flex row instead. The box is stretched to the height of the row's line, which is the height of the box's content, limited by the wrapper's `max-height`,
 	and the height of a stretched child of a row is definite.
 */
-const relative_wrapper = css`
+const relative_wrapper = define_class('relative_wrapper', `
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: row;
 	align-items: stretch;
-`
+`)
 
 // The box fills the wrapper, whose width is that of the relative.
 const relative_box_width_style = { flex: 'none', minWidth: '0', width: '100%' }

@@ -294,6 +294,17 @@ const id_of = node => {
 
 const round = x => Math.round(x * 100) / 100
 
+/*
+	With `classes: 'computed'`, the names of the library's classes are left out (only the test's own, `c0`, `c1`, ..., are kept),
+	and the computed values of the properties that the library's classes set are recorded instead.
+*/
+let classes_mode = 'names'
+const test_class = /^c\d+$/
+const class_properties = [
+	'align-content', 'align-items', 'align-self', 'background-color', 'border-radius', 'box-sizing', 'display', 'flex-basis', 'flex-direction', 'flex-grow', 'flex-shrink', 'flex-wrap',
+	'grid-template-columns', 'grid-template-rows', 'height', 'justify-content', 'position', 'scrollbar-width', 'touch-action', 'user-select'
+]
+
 const serialize_element = (element, depth, out) => {
 	const indent = ' '.repeat(depth)
 	const style = []
@@ -304,8 +315,16 @@ const serialize_element = (element, depth, out) => {
 	style.sort()
 	const attributes = [ ...element.attributes ]
 		.filter(a => a.name !== 'style')
-		.map(a => a.name + '=' + a.value)
+		.map(a =>
+			a.name === 'class' && classes_mode === 'computed'
+				? 'class=' + a.value.split(' ').filter(name => test_class.test(name)).join(' ')
+				: a.name + '=' + a.value
+		)
 		.sort()
+	if (classes_mode === 'computed') {
+		const computed = getComputedStyle(element)
+		attributes.push('computed=' + class_properties.map(name => computed.getPropertyValue(name)).join('|'))
+	}
 	const r = element.getBoundingClientRect()
 	out.push(
 		`${indent}<${element.tagName.toLowerCase()} #${id_of(element)} ${attributes.join(' ')} {${style.join('; ')}} `
@@ -366,7 +385,8 @@ window.__equivalence = {
 		`distribute`: as in a browser without `max-height: max-content` (Firefox), where the heights of `expand` children of a column are distributed by script.
 		`scrollbars`: as on a platform whose scrollbars take space, where boxes that scroll get scrollbars that do not (headless Chromium's take none).
 	*/
-	run: async ({ seed, steps = 4, depth = 3, stack = false, distribute = false, scrollbars = false }) => {
+	run: async ({ seed, steps = 4, depth = 3, stack = false, distribute = false, scrollbars = false, classes = 'names' }) => {
+		classes_mode = classes
 		if (distribute) {
 			override_max_content_height_support(false)
 		}

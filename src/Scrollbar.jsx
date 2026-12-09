@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { css } from '@linaria/core'
+import { define_class } from './style_sheet.js'
 
 /*
 	A scrollbar never takes space.
@@ -38,28 +38,30 @@ export const override_platform_scrollbar_thickness = value => {
 	platform_thickness = value
 }
 
-export const without_platform_scrollbar = css`
+export const without_platform_scrollbar = define_class('without_platform_scrollbar', `
 	scrollbar-width: none;
-	&::-webkit-scrollbar {
+`, {
+	'&::-webkit-scrollbar': `
 		display: none;
-	}
-`
+	`
+})
 
-const bar = css`
+const bar = define_class('scrollbar', `
 	position: absolute;
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
-`
+`)
 
-const thumb = css`
+const thumb = define_class('scrollbar_thumb', `
 	position: absolute;
 	border-radius: 100px;
 	background: rgba(128, 128, 128, 0.55);
-	&:hover, &[data-dragging] {
+`, {
+	'&:hover, &[data-dragging]': `
 		background: rgba(128, 128, 128, 0.85);
-	}
-`
+	`
+})
 
 // How thick the scrollbar that takes the platform's place is, whatever the thickness of the platform's.
 export const scrollbar_thickness = 10

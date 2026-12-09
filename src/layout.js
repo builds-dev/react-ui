@@ -1,6 +1,6 @@
 import { content } from './length.js'
 import { to_css_value } from './length.js'
-import { css } from '@linaria/core'
+import { define_class } from './style_sheet.js'
 import * as align from './align.js'
 
 /*
@@ -398,12 +398,12 @@ export const compute_style_for_layout_y_parent = (
 	- Where the wrapper's lengths come from its content, they come from the box's, because the box can grow and shrink (`flex: 1 1 auto`) rather than having a stated width.
 	- An element that clips or scrolls has no minimum length of its own. The wrapper is not one, so it keeps the minimum that the box would have had with visible overflow.
 */
-export const overflow_wrapper = css`
+export const overflow_wrapper = define_class('overflow_wrapper', `
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: row;
 	align-items: stretch;
-`
+`)
 
 // `position: relative` puts the box between its `background` and `foreground` in z order, which are positioned.
 export const overflow_box_style = {
@@ -428,15 +428,11 @@ export const column_css = `
 	flex-direction: column;
 `
 
-export const box = css`
-	${column_css}
-`
+export const box = define_class('box', column_css)
 
-export const column = css`
-	${column_css}
-`
+export const column = define_class('column', column_css)
 
-export const row = css`
+export const row = define_class('row', `
 	${layout_box_child_css}
 	flex-direction: row;
-`
+`)

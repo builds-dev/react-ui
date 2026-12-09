@@ -1,4 +1,3 @@
-import { createRoot } from 'react-dom/client'
 import React, {
 	cloneElement,
 	createContext,

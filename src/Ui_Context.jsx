@@ -1,5 +1,4 @@
 import React from 'react'
-import * as ReactDOM from 'react-dom/client'
 import { Box_child_context, box_child_context_value } from './Box_child_style_context.js'
 import { compute_position_style_for_layout_child } from './layout.js'
 import { fill } from './length.js'

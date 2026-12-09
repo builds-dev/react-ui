@@ -182,7 +182,12 @@ const without_replacement = async () => {
 	await act(() => render({ content: frame(<Box class_name='origin' height={100} width={200} overflow={overflow.scroll()}><Box height={400} width={600}></Box></Box>) }))
 	await settled()
 	assert.equal(document.querySelector('[data-scrollbar]'), null, 'Where the platform\'s scrollbar takes no space, no scrollbar is rendered in its place.')
-	assert.not.equal(getComputedStyle(document.querySelector('.origin')).scrollbarWidth, 'none', 'Where the platform\'s scrollbar takes no space, it is left as it is.')
+	// What an element's scrollbar is when nothing changes it differs between browsers (Playwright's Firefox hides them all), so the box is compared with an element of its own.
+	const ordinary = document.createElement('div')
+	document.body.appendChild(ordinary)
+	const ordinary_scrollbar_width = getComputedStyle(ordinary).scrollbarWidth
+	ordinary.remove()
+	assert.equal(getComputedStyle(document.querySelector('.origin')).scrollbarWidth, ordinary_scrollbar_width, 'Where the platform\'s scrollbar takes no space, it is left as it is.')
 	await act(unmount)
 }
 

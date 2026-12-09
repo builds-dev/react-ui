@@ -1,6 +1,6 @@
 import React from 'react'
 import * as ReactDOM from 'react-dom/client'
-import { css } from '@linaria/core'
+import { define_class } from './style_sheet.js'
 import { inject_style } from './util/inject_style.js'
 import { Ui_Context } from './Ui_Context.jsx'
 
@@ -27,8 +27,8 @@ const body_root_element_css = `
 
 export const inject_body_style = () => inject_style(`body { ${body_css} }`)
 
-export const body = css`${body_css}`
-export const body_root_element = css`${body_root_element_css}`
+export const body = define_class('body', body_css)
+export const body_root_element = define_class('body_root_element', body_root_element_css)
 
 export const create_mount_to_body = ({ createRoot }) =>
 	options => App => {

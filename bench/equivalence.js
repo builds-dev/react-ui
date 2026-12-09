@@ -5,9 +5,11 @@ import { build, launch, open, prepare } from './run.js'
 /*
 	Checks that two versions of the library produce identical documents for random trees and random changes to them (see `equivalence.jsx`).
 
-		node bench/equivalence.js [--base REF] [--candidate REF|worktree] [--seeds N] [--first N] [--steps N] [--depth N]
+		npm run equivalence -- [--base=REF|DIR] [--candidate=REF|DIR|worktree] [--seeds=N] [--first=N] [--steps=N] [--depth=N] [--classes=computed]
 
 	Prints the first difference for each seed that differs.
+	`--classes=computed` compares the values that the library's own classes give to the properties they set, rather than the names of the classes,
+	for comparing versions whose classes are named differently (e.g. before and after `src/style_sheet.js`).
 */
 
 const { values: options } = parseArgs({
@@ -19,13 +21,13 @@ const { values: options } = parseArgs({
 		steps: { type: 'string', default: '5' },
 		depth: { type: 'string', default: '3' },
 		parallel: { type: 'string', default: '4' },
-		cpus: { type: 'string', default: '0-15' }
+		cpus: { type: 'string' },
+		classes: { type: 'string', default: 'names' }
 	},
 	strict: false
 })
 
 const input = 'bench/equivalence.jsx'
-const output = 'bench/build/equivalence.js'
 
 const first_difference = (a, b) => {
 	const la = a.split('\n')
@@ -40,7 +42,7 @@ const first_difference = (a, b) => {
 
 const main = async () => {
 	const variants = [ prepare('base', options.base), prepare('candidate', options.candidate) ]
-	const bundles = variants.map(variant => build(variant, input, output))
+	const bundles = await Promise.all(variants.map(variant => build(variant, input)))
 	const browser = await launch(options.cpus)
 	const first = Number(options.first)
 	const seeds = Array.from({ length: Number(options.seeds) }, (_, i) => first + i)
@@ -53,7 +55,7 @@ const main = async () => {
 			while (seeds.length) {
 				const seed = seeds.shift()
 				for (const [ stack, distribute, scrollbars ] of [ [ false, false, false ], [ true, false, false ], [ false, true, false ], [ false, false, true ] ]) {
-					const params = { seed, steps: Number(options.steps), depth: Number(options.depth), stack, distribute, scrollbars }
+					const params = { seed, steps: Number(options.steps), depth: Number(options.depth), stack, distribute, scrollbars, classes: options.classes }
 					const run = () => Promise.all(pages.map(page => page.evaluate(params => window.__equivalence.run(params), params)))
 					const [ a, b ] = await run()
 					compared += a.length

@@ -1,33 +1,34 @@
-import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { chromium } from 'playwright-core'
+import * as esbuild from 'esbuild'
+import { local, page_build_options, root, use_local_browsers } from '../scripts/tools.js'
 
 /*
 	A/B benchmark of the library at two versions, in headless Chromium.
 
-		node bench/run.js [--base REF] [--candidate REF|worktree] [--scenarios a,b] [--rounds N] [--iterations N] [--warmup N]
+		npm run bench -- [--base=REF|DIR] [--candidate=REF|DIR|worktree] [--scenarios=a,b] [--rounds=N] [--iterations=N] [--warmup=N] [--cpus=LIST]
 
 	`--base` (default HEAD) and `--candidate` (default `worktree`, the uncommitted working tree) are each bundled with this same harness
-	(`bench/page.jsx`, `bench/scenarios.jsx`) and production React.
+	(`bench/page.jsx`, `bench/scenarios.jsx`) and production React. A REF is a git commit; a DIR is an absolute path to a tree with `src/`.
 
 	How noise is kept out of the comparison:
 	- Each round opens a fresh page for each version, and both stay open. Sequences (see `page.jsx`) alternate between them, A B B A A B ...,
-		so the two sequences of a pair run within a fraction of a second of each other. This machine slows by about a third as it heats under load,
+		so the two sequences of a pair run within a fraction of a second of each other. A laptop slows by as much as a third as it heats under load,
 		and comparing whole runs one after the other mostly measures that.
 	- A metric's change in a round is the median over pairs of candidate / base. The reported change is the median over rounds,
 		with a 95% bootstrap confidence interval over rounds (which also covers differences between pages, e.g. JIT decisions).
 	- The page is cross-origin isolated, so `performance.now()` has 5µs resolution rather than 100µs.
-	- Garbage is collected before each sequence.
-	- The browser is pinned to `--cpus` (default 2,4,6: one hardware thread of each of three P-cores of this machine),
-		so it is not moved between core types and no two of its threads share a core.
-	Compare a version with itself (`--candidate HEAD`) to see the noise floor.
+	- Garbage is collected before each step of a sequence.
+	- `--cpus` pins the browser to the given CPUs with `taskset` (Linux). On a CPU with cores of two kinds, give one hardware thread of each of a few cores of the faster kind
+		(e.g. `--cpus=2,4,6` on an i7-1260P), so that the browser is not moved between kinds of core and no two of its threads share a core.
+	Compare a version with itself (`--candidate=HEAD`) to see the noise floor.
+
+	Everything is written to `local/bench`.
 */
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const { values: options } = parseArgs({
 	options: {
 		base: { type: 'string', default: 'HEAD' },
@@ -37,29 +38,29 @@ const { values: options } = parseArgs({
 		iterations: { type: 'string', default: '10' },
 		warmup: { type: 'string', default: '3' },
 		rerenders: { type: 'string', default: '5' },
-		cpus: { type: 'string', default: '2,4,6' },
+		cpus: { type: 'string' },
 		idle: { type: 'string', default: 'stack' },
 		profile: { type: 'string' },
 		'profile-variant': { type: 'string', default: 'candidate' },
-		json: { type: 'string' },
-		'no-build': { type: 'boolean', default: false }
+		json: { type: 'string' }
 	},
 	// `equivalence.js` imports this module, with its own arguments.
 	strict: false
 })
 
-const browser_path = () => {
-	const base = join(homedir(), '.cache/ms-playwright')
-	const dir = readdirSync(base).filter(x => x.startsWith('chromium_headless_shell-')).sort().pop()
-	if (!dir) {
-		throw new Error('no chromium headless shell in ' + base)
-	}
-	return join(base, dir, 'chrome-headless-shell-linux64/chrome-headless-shell')
-}
-
-const variants_dir = join(root, 'bench/build/variants')
+const bench_dir = join(local, 'bench')
+const variants_dir = join(bench_dir, 'variants')
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+
+const copy_harness = dir => {
+	mkdirSync(join(dir, 'bench'), { recursive: true })
+	for (const file of readdirSync(join(root, 'bench'))) {
+		if (/\.(jsx?|mjs)$/.test(file)) {
+			cpSync(join(root, 'bench', file), join(dir, 'bench', file))
+		}
+	}
+}
 
 // Returns the directory of the tree to bundle for `ref`, with this harness copied into it.
 export const prepare = (label, ref) => {
@@ -68,48 +69,76 @@ export const prepare = (label, ref) => {
 	}
 	// A directory holding a tree to measure, e.g. a commit with a change applied that is not committed.
 	if (ref.startsWith('/')) {
-		mkdirSync(join(ref, 'bench'), { recursive: true })
-		for (const file of readdirSync(join(root, 'bench'))) {
-			if (/\.(jsx?|mjs)$/.test(file)) {
-				cpSync(join(root, 'bench', file), join(ref, 'bench', file))
-			}
-		}
-		if (!existsSync(join(ref, 'node_modules'))) {
-			symlinkSync(join(root, 'node_modules'), join(ref, 'node_modules'))
-		}
+		copy_harness(ref)
 		return { label, ref, sha: ref.split('/').pop(), dir: ref }
 	}
 	const sha = git('rev-parse', '--short', ref)
 	const dir = join(variants_dir, `${label}-${sha}`)
 	rmSync(dir, { recursive: true, force: true })
 	mkdirSync(dir, { recursive: true })
-	execFileSync('sh', [ '-c', `git archive ${sha} src .babelrc.json .linariarc.json package.json | tar -x -C "${dir}"` ], { cwd: root })
-	mkdirSync(join(dir, 'bench'))
-	for (const file of readdirSync(join(root, 'bench'))) {
-		if (/\.(jsx?|mjs)$/.test(file)) {
-			cpSync(join(root, 'bench', file), join(dir, 'bench', file))
-		}
-	}
-	symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'))
+	execFileSync('sh', [ '-c', `git archive ${sha} src | tar -x -C "${dir}"` ], { cwd: root })
+	copy_harness(dir)
 	return { label, ref, sha, dir }
 }
 
-export const build = (variant, input = 'bench/page.jsx', output = 'bench/build/page.js') => {
-	execFileSync(join(root, 'node_modules/.bin/rollup'), [ '-c', join(variant.dir, 'bench/rollup.config.js'), '--silent' ], {
-		cwd: variant.dir,
-		env: { ...process.env, BENCH_INPUT: input, BENCH_OUTPUT: output },
-		stdio: [ 'ignore', 'ignore', 'inherit' ]
+/*
+	Versions before 5f6de30 (or rather, before the style sheet of `src/style_sheet.js`) defined their classes with Linaria's `css`, which was compiled when they were built.
+	This stands in for it: each `css` is a class whose rule holds the text given, in which rules nested with `&` are CSS nesting (which current Chromium implements).
+	Class names differ from Linaria's, which `equivalence.js --classes=computed` allows for.
+*/
+const linaria_stand_in = {
+	name: 'linaria-stand-in',
+	setup (build) {
+		build.onResolve({ filter: /^@linaria\/core$/ }, () => ({ path: 'linaria', namespace: 'linaria-stand-in' }))
+		build.onLoad({ filter: /.*/, namespace: 'linaria-stand-in' }, () => ({
+			contents: `
+				let count = 0
+				let element
+				export const css = (strings, ...values) => {
+					const name = 'linaria_' + count++
+					if (typeof document !== 'undefined') {
+						element = element || document.head.appendChild(document.createElement('style'))
+						element.textContent += '.' + name + ' {' + String.raw({ raw: strings }, ...values) + '}\\n'
+					}
+					return name
+				}
+			`
+		}))
+	}
+}
+
+// Bundles `input` of the variant (a path within its tree) for a page, and returns the path of the bundle, in `local/bench`.
+export const build = async (variant, input = 'bench/page.jsx') => {
+	const outfile = join(bench_dir, 'bundles', `${variant.label}-${variant.sha}`, input.replace(/\.jsx?$/, '.js'))
+	await esbuild.build({
+		...page_build_options({ run: 'bench', node_env: 'production' }),
+		entryPoints: [ join(variant.dir, input) ],
+		outfile,
+		// A variant's tree has no `node_modules` of its own.
+		nodePaths: [ join(root, 'node_modules') ],
+		plugins: [ linaria_stand_in ]
 	})
-	return join(variant.dir, output)
+	return outfile
+}
+
+const headless_shell = () => {
+	const browsers = join(local, 'browsers')
+	const dir = readdirSync(browsers).filter(x => x.startsWith('chromium_headless_shell-')).sort().pop()
+	return join(browsers, dir, 'chrome-headless-shell-linux64/chrome-headless-shell')
 }
 
 export const launch = async (cpus = options.cpus) => {
-	const wrapper = join(variants_dir, 'chrome-pinned.sh')
-	mkdirSync(variants_dir, { recursive: true })
-	writeFileSync(wrapper, `#!/bin/sh\nexec taskset -c ${cpus} "${browser_path()}" "$@"\n`)
-	chmodSync(wrapper, 0o755)
+	use_local_browsers([ 'chromium' ])
+	const { chromium } = await import('playwright-core')
+	let executablePath
+	if (cpus) {
+		executablePath = join(bench_dir, 'chrome-pinned.sh')
+		mkdirSync(bench_dir, { recursive: true })
+		writeFileSync(executablePath, `#!/bin/sh\nexec taskset -c ${cpus} "${headless_shell()}" "$@"\n`)
+		chmodSync(executablePath, 0o755)
+	}
 	return chromium.launch({
-		executablePath: wrapper,
+		executablePath,
 		headless: true,
 		args: [
 			'--js-flags=--expose-gc',
@@ -126,7 +155,7 @@ export const open = async (browser, bundle, global = '__bench') => {
 	const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 	page.on('pageerror', error => console.error('page error:', error))
 	const script = readFileSync(bundle, 'utf8')
-	await page.route('http://localhost:9/**', route => route.fulfill({
+	await page.route('http://localhost:4173/**', route => route.fulfill({
 		status: 200,
 		headers: {
 			'content-type': route.request().url().endsWith('.js') ? 'text/javascript' : 'text/html',
@@ -137,7 +166,7 @@ export const open = async (browser, bundle, global = '__bench') => {
 			? script
 			: '<!doctype html><html><head></head><body><script src="/page.js"></script></body></html>'
 	}))
-	await page.goto('http://localhost:9/')
+	await page.goto('http://localhost:4173/')
 	await page.waitForFunction(global => window[global], global)
 	return page
 }
@@ -198,7 +227,7 @@ const profile = async (browser, bundle, scenario) => {
 	await page.evaluate(opts => window.__bench.run(opts), { name: scenario, iterations: 10, warmup: 0 })
 	const { profile } = await client.send('Profiler.stop')
 	await page.close()
-	const file = join(variants_dir, `${scenario}.cpuprofile`)
+	const file = join(bench_dir, `${scenario}.cpuprofile`)
 	writeFileSync(file, JSON.stringify(profile))
 	// Self time by function.
 	const dt = new Map()
@@ -222,8 +251,7 @@ const main = async () => {
 	const candidate = prepare('candidate', options.candidate)
 	const bundles = {}
 	for (const variant of [ base, candidate ]) {
-		const bundle = join(variant.dir, 'bench/build/page.js')
-		bundles[variant.label] = options['no-build'] && existsSync(bundle) ? bundle : build(variant)
+		bundles[variant.label] = await build(variant)
 	}
 	const browser = await launch()
 	try {
