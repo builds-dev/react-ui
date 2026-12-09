@@ -42,6 +42,61 @@ const assign_keys = elements =>
 				: null
 		)
 
+/*
+	The boxes that have `ascended` or `descended` relatives are measured every frame, so that their relatives follow them wherever they go.
+	One loop measures all of them, rather than one loop for each, which cost a callback for each box every frame.
+	Nothing changes layout between the measurements of one frame, so each node is measured once per frame however many need it
+	(every member of a `Stack` needs the position of the `Stack`'s origin).
+*/
+const followers = new Set()
+const frame_rects = new Map()
+let frame_request_id = null
+
+const measure = node => {
+	let rect = frame_rects.get(node)
+	if (rect === undefined) {
+		rect = node.getBoundingClientRect()
+		frame_rects.set(node, rect)
+	}
+	return rect
+}
+
+const on_frame = () => {
+	frame_request_id = null
+	for (const follower of followers) {
+		try {
+			follower()
+		} catch (error) {
+			// As when each box had a loop of its own: one whose measurement fails is no longer followed, the others still are, and the error is still reported.
+			followers.delete(follower)
+			if (typeof reportError === 'function') {
+				reportError(error)
+			} else {
+				setTimeout(() => { throw error })
+			}
+		}
+	}
+	frame_rects.clear()
+	if (followers.size > 0 && frame_request_id === null) {
+		frame_request_id = window.requestAnimationFrame(on_frame)
+	}
+}
+
+// Calls `follower` every frame, from the next one, until the returned function is called.
+const follow = follower => {
+	followers.add(follower)
+	if (frame_request_id === null) {
+		frame_request_id = window.requestAnimationFrame(on_frame)
+	}
+	return () => {
+		followers.delete(follower)
+		if (followers.size === 0 && frame_request_id !== null) {
+			window.cancelAnimationFrame(frame_request_id)
+			frame_request_id = null
+		}
+	}
+}
+
 const Representative = ({ node, origin_node, children }) => {
 	const [ node_height, set_node_height ] = useState(0)
 	const [ node_width, set_node_width ] = useState(0)
@@ -52,29 +107,23 @@ const Representative = ({ node, origin_node, children }) => {
 			if (!node) {
 				return
 			}
-			let frame_request_id
 			let cached_rect = {}
 			let cached_origin_rect = {}
-			const loop = () => {
-				frame_request_id = window.requestAnimationFrame(() => {
-					const rect = node.getBoundingClientRect()
-					const origin_rect = origin_node.getBoundingClientRect()
-					if (rect.height !== cached_rect.height) {
-						set_node_height(rect.height)
-					}
-					if (rect.width !== cached_rect.width) {
-						set_node_width(rect.width)
-					}
-					if (rect.left !== cached_rect.left || rect.top !== cached_rect.top || origin_rect.left !== cached_origin_rect.left || origin_rect.top !== cached_origin_rect.top) {
-						set_position_offset({ left: rect.left - origin_rect.left, top: rect.top - origin_rect.top })
-					}
-					cached_rect = rect
-					cached_origin_rect = origin_rect
-					loop()
-				})
-			}
-			loop()
-			return () => window.cancelAnimationFrame(frame_request_id)
+			return follow(() => {
+				const rect = measure(node)
+				const origin_rect = measure(origin_node)
+				if (rect.height !== cached_rect.height) {
+					set_node_height(rect.height)
+				}
+				if (rect.width !== cached_rect.width) {
+					set_node_width(rect.width)
+				}
+				if (rect.left !== cached_rect.left || rect.top !== cached_rect.top || origin_rect.left !== cached_origin_rect.left || origin_rect.top !== cached_origin_rect.top) {
+					set_position_offset({ left: rect.left - origin_rect.left, top: rect.top - origin_rect.top })
+				}
+				cached_rect = rect
+				cached_origin_rect = origin_rect
+			})
 		},
 		[ node ]
 	)
