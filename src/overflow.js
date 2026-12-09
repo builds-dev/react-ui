@@ -13,8 +13,12 @@ export const overscroll_disabled = 'none'
 export const overscroll_contained = 'contain'
 
 export const clip = { overflowX: 'hidden', overflowY: 'hidden' }
-export const clip_x = { overflowX: 'hidden', overflowY: 'visible' }
-export const clip_y = { overflowX: 'visible', overflowY: 'hidden' }
+/*
+	`hidden` on one axis makes `visible` on the other mean `auto`, which scrolls and has a scrollbar.
+	`clip` on one axis leaves `visible` on the other as it is.
+*/
+export const clip_x = { overflowX: 'clip', overflowY: 'visible' }
+export const clip_y = { overflowX: 'visible', overflowY: 'clip' }
 
 export const scroll = ({
 	overscroll: { x: overscroll_x = overscroll_default, y: overscroll_y = overscroll_default } = {}
