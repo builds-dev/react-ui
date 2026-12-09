@@ -107,11 +107,13 @@ const compute_style_for_relative_length = (length_name, max_length_name, min_len
 			[min_length_name]: value.factor > 0 ? origin_length (1) : 'auto'
 		}
 	} else if (type === 'fill') {
+		/*
+			The length is stated, rather than being 0 with a minimum, as it is for a layout child:
+			WebKit gives the children of an absolutely positioned box whose height comes from a percentage `min-height`
+			percentages of the height of its origin excluding padding.
+		*/
 		return {
-			// `[length_name]: 0` prevents content from growing this length.
-			[length_name]: '0px',
-			// The desired length is instead expressed by `[min_length_name]`.
-			[min_length_name]: value.factor > 0
+			[length_name]: value.factor > 0
 				? `min(${origin_length (1)}, ${value.maximum.type === 'ratio' ? origin_length (value.maximum.value) : to_css_value(value.maximum)})`
 				: '0px'
 		}
