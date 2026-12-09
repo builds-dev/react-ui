@@ -12,10 +12,7 @@ import {
 	compute_height_style_for_distant_relative,
 	compute_width_style_for_distant_relative
 } from './layout.js'
-import {
-	Box_child_computation_context,
-	Box_child_position_style_context
-} from './Box_child_style_context.js'
+import { Box_child_context, box_child_context_value } from './Box_child_style_context.js'
 import { identity } from './util/identity.js'
 
 const random_id = () =>
@@ -102,21 +99,25 @@ const Representative = ({ node, origin_node, children }) => {
 		)
 		(position_offset, node_height, node_width)
 
-	// TODO: useMemo? All the child height/width context stuff is an inefficient mess.
-	const child_computation_context_value = (height, width) => {
-		const height_style = box_child_height_style_context_value (height)
-		const width_style = box_child_width_style_context_value (width)
-		return height.type === 'expand'
-			? compute_expand_height_relative (height_style, width_style)
-			: [ height_style, width_style, identity ]
-	}
+	// The same function for as long as the measured lengths of the origin are the same, so that the relatives are not re-rendered for nothing (see `Layout_box.jsx`).
+	const child_computation_context_value = map_all
+		((height_style_for, width_style_for) => (height, width) => {
+			const height_style = height_style_for (height)
+			const width_style = width_style_for (width)
+			return height.type === 'expand'
+				? compute_expand_height_relative (height_style, width_style)
+				: [ height_style, width_style, identity ]
+		})
+		(box_child_height_style_context_value, box_child_width_style_context_value)
+
+	const child_context_value = map_all
+		(box_child_context_value)
+		(child_computation_context_value, box_child_position_style_context_value)
 
 	return (
-		<Box_child_computation_context.Provider value={child_computation_context_value}>
-			<Box_child_position_style_context.Provider value={box_child_position_style_context_value}>
-				{children}
-			</Box_child_position_style_context.Provider>
-		</Box_child_computation_context.Provider>
+		<Box_child_context.Provider value={child_context_value}>
+			{children}
+		</Box_child_context.Provider>
 	)
 }
 
@@ -160,6 +161,11 @@ export const Stack = ({ children }) => {
 
 				state.members.set(node, index)
 				state.indexes.set(index, node)
+				/*
+					The groups at `index` were copied to `index + 1` above, and belong to the member that was at `index`.
+					A member that registers for only one of ascendants and descendants never replaces the other, so both are cleared here;
+					otherwise the group of the other member would be rendered twice, with the same key.
+				*/
 				state.ascendant_groups[index] = undefined
 				state.descendant_groups[index] = undefined
 

@@ -6,7 +6,7 @@ import {
 	compute_width_style_for_layout_x_child,
 } from './layout.js'
 import { compute_expand_height_row_child } from './Expand_height.jsx'
-import { Layout_box } from './Layout_box.jsx'
+import { render_layout_box } from './Layout_box.jsx'
 import { css } from '@linaria/core'
 import { identity } from './util/identity.js'
 
@@ -62,11 +62,11 @@ export const use_computation_x_context_value = (height, width) => {
 }
 
 export const Row = forwardRef((props, ref) =>
-	<Layout_box
-		compute_style_as_layout_parent={compute_style_for_layout_x_parent}
-		use_computation_context_value={use_computation_x_context_value}
-		layout_class_name={row}
-		ref={ref}
-			{...props}
-	/>
+	render_layout_box(
+		props,
+		ref,
+		row,
+		compute_style_for_layout_x_parent,
+		use_computation_x_context_value
+	)
 )
