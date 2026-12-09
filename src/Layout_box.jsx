@@ -14,6 +14,9 @@ import {
 } from './Box_child_style_context.js'
 import {
 	compute_contain,
+	contains_overflow,
+	overflow_box_style,
+	overflow_wrapper,
 	compute_position_style_for_layout_child,
 	compute_height_style_for_relative_child,
 	compute_width_style_for_relative_child,
@@ -22,6 +25,7 @@ import {
 import * as align from './align.js'
 import { compute_expand_height_relative } from './Expand_height.jsx'
 import { padding_to_css } from './lib.js'
+import { platform_scrollbar_thickness, Scrollbars, without_platform_scrollbar } from './Scrollbar.jsx'
 import { Stack_context } from './Stack.jsx'
 import { map, map_all } from './util/react.js'
 import { identity } from './util/identity.js'
@@ -29,23 +33,30 @@ import { identity } from './util/identity.js'
 const call5 = (f, a, b, c, d, e) => f(a, b, c, d, e)
 const create_object = () => Object.create(null)
 
+const combine_styles_as_layout_box_child = (
+	height_style_as_layout_box_child,
+	width_style_as_layout_box_child,
+	position_style_as_layout_box_child
+) => ({
+	...height_style_as_layout_box_child,
+	...width_style_as_layout_box_child,
+	...position_style_as_layout_box_child
+})
+
+// `style_in_place` is the box's style as a layout box child, or as the content of its wrapper when it has one (see `overflow_wrapper`).
 export const combine_component_styles = (
 	contain,
 	overflow,
 	padding,
 	style_as_layout_parent,
-	height_style_as_layout_box_child,
-	width_style_as_layout_box_child,
-	position_style_as_layout_box_child,
+	style_in_place,
 	prop_style
 ) => ({
 	contain,
 	padding,
 	...overflow,
 	...style_as_layout_parent,
-	...height_style_as_layout_box_child,
-	...width_style_as_layout_box_child,
-	...position_style_as_layout_box_child,
+	...style_in_place,
 	...prop_style
 })
 
@@ -147,7 +158,16 @@ export const Layout_box = forwardRef((
 		context_transform
 	] = useContext(Box_child_computation_context)(height, width)
 
-	const className = map (x => join_classnames(layout_class_name, x)) (class_name)
+	/*
+		Where the platform's scrollbar would take space, it is not displayed, and one that takes no space is rendered in its place (see `Scrollbar.jsx`).
+	*/
+	const scrolls_x = Boolean(overflow) && overflow.overflowX === 'auto'
+	const scrolls_y = Boolean(overflow) && overflow.overflowY === 'auto'
+	const replaces_scrollbar = (scrolls_x || scrolls_y) && platform_scrollbar_thickness() > 0
+
+	const className = map_all
+		(join_classnames)
+		(layout_class_name, class_name, replaces_scrollbar && without_platform_scrollbar)
 
 	const contain = map_all
 		(compute_contain)
@@ -221,6 +241,16 @@ export const Layout_box = forwardRef((
 		[]
 	)
 
+	const style_as_layout_box_child = map_all
+		(combine_styles_as_layout_box_child)
+		(
+			height_style_as_layout_box_child,
+			width_style_as_layout_box_child,
+			position_style_as_layout_box_child
+		)
+
+	const is_wrapped = map (contains_overflow) (overflow)
+
 	const style = map_all
 		(combine_component_styles)
 		(
@@ -228,9 +258,7 @@ export const Layout_box = forwardRef((
 			overflow,
 			padding,
 			style_as_layout_parent,
-			height_style_as_layout_box_child,
-			width_style_as_layout_box_child,
-			position_style_as_layout_box_child,
+			is_wrapped ? overflow_box_style : style_as_layout_box_child,
 			prop_style
 		)
 
@@ -239,20 +267,42 @@ export const Layout_box = forwardRef((
 	const background = map (prepare_relatives) (prop_background)
 	const foreground = map (prepare_relatives) (prop_foreground)
 
+	const content =
+		<Box_child_computation_context.Provider value={child_computation_context_value}>
+			<Box_child_position_style_context.Provider value={compute_position_style_for_layout_child}>
+				{children}
+			</Box_child_position_style_context.Provider>
+		</Box_child_computation_context.Provider>
+
 	return context_transform(
-		<Tag
-			{...element_props}
-			className={className}
-			ref={ref}
-			style={style}
-		>
-			{background}
-			<Box_child_computation_context.Provider value={child_computation_context_value}>
-				<Box_child_position_style_context.Provider value={compute_position_style_for_layout_child}>
-					{children}
-				</Box_child_position_style_context.Provider>
-			</Box_child_computation_context.Provider>
-			{foreground}
-		</Tag>
+		is_wrapped
+			?
+				<div className={overflow_wrapper} style={style_as_layout_box_child}>
+					{background}
+					<Tag
+						{...element_props}
+						className={className}
+						ref={ref}
+						style={style}
+					>
+						{content}
+					</Tag>
+					{replaces_scrollbar
+						? <Scrollbars box={ref} x={scrolls_x} y={scrolls_y}/>
+						: null
+					}
+					{foreground}
+				</div>
+			:
+				<Tag
+					{...element_props}
+					className={className}
+					ref={ref}
+					style={style}
+				>
+					{background}
+					{content}
+					{foreground}
+				</Tag>
 	)
 })

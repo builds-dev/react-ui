@@ -71,6 +71,34 @@ const origins = [
 		render: relatives => <Box height={100} width={10} descended={[ <Box key='origin' class_name='origin' height={expand} width={200} anchor_x={[ 0, 1 ]} {...relatives}><Box height={300} width={10}></Box></Box> ]}></Box>
 	},
 	{
+		name: 'scrolls its content and has been scrolled',
+		render: relatives => <Box class_name='origin' height={100} width={200} overflow={overflow.scroll()} {...relatives}><Box height={400} width={500}></Box></Box>,
+		prepare: () => {
+			document.querySelector('.origin').scrollTop = 120
+			document.querySelector('.origin').scrollLeft = 90
+		}
+	},
+	{
+		name: 'scrolls its content on one axis',
+		render: relatives => <Box class_name='origin' height={100} width={200} overflow={overflow.scroll_y()} {...relatives}><Box height={400} width={500}></Box></Box>
+	},
+	{
+		name: 'clips its content',
+		render: relatives => <Box class_name='origin' height={100} width={200} overflow={overflow.clip} {...relatives}><Box height={400} width={500}></Box></Box>
+	},
+	{
+		name: 'clips its content and has padding',
+		render: relatives => <Box class_name='origin' height={100} width={200} padding={edges(20)} overflow={overflow.clip} {...relatives}><Box height={400} width={500}></Box></Box>
+	},
+	{
+		name: 'has height={expand}, scrolls its content, and is the height its parent allows',
+		render: relatives => <Column height={100}><Box class_name='origin' height={expand} width={200} overflow={overflow.scroll_y()} {...relatives}><Box height={300} width={10}></Box></Box></Column>
+	},
+	{
+		name: 'is itself a foreground relative that scrolls its content',
+		render: relatives => <Box height={10} width={10} foreground={[ <Box key='origin' class_name='origin' height={100} width={200} anchor_x={[ 0, 1 ]} overflow={overflow.scroll()} {...relatives}><Box height={400} width={500}></Box></Box> ]}></Box>
+	},
+	{
 		name: 'is within a box that has been scrolled',
 		render: relatives =>
 			<Box class_name='scroller' height={150} width={250} overflow={overflow.scroll()}>

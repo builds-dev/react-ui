@@ -384,6 +384,40 @@ export const compute_style_for_layout_y_parent = (
 	rowGap: layout_y.gap && layout_y.gap + 'px',
 })
 
+/*
+	Overflow is about a box and its content: what happens to content that does not fit in the box.
+	The `background` and `foreground` of a box are attached to the box, and are not its content,
+	so they stay where they are when the content is scrolled, they are not clipped with it, and they have no part in how far it can be scrolled.
+
+	In css, anything within an element that clips or scrolls is clipped and scrolled by it.
+	So a box that clips or scrolls is rendered within a wrapper that takes its place in its parent, and its `background` and `foreground` are children of the wrapper.
+	The wrapper is always the same size as the box, so nothing else about the box is different.
+
+	The wrapper is a flex row, and the box is its only child in the flow:
+	- The box grows and shrinks to the width of the wrapper, and is stretched to its height, which makes those lengths definite to the box's children whenever the wrapper's are.
+	- Where the wrapper's lengths come from its content, they come from the box's, because the box can grow and shrink (`flex: 1 1 auto`) rather than having a stated width.
+	- An element that clips or scrolls has no minimum length of its own. The wrapper is not one, so it keeps the minimum that the box would have had with visible overflow.
+*/
+export const overflow_wrapper = css`
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: row;
+	align-items: stretch;
+`
+
+// `position: relative` puts the box between its `background` and `foreground` in z order, which are positioned.
+export const overflow_box_style = {
+	flex: '1 1 auto',
+	minHeight: '0',
+	minWidth: '0',
+	position: 'relative'
+}
+
+// Whether the given `overflow` clips or scrolls on either axis.
+const is_contained = value => value !== undefined && value !== 'visible'
+export const contains_overflow = overflow =>
+	Boolean(overflow) && (is_contained(overflow.overflow) || is_contained(overflow.overflowX) || is_contained(overflow.overflowY))
+
 export const layout_box_child_css = `
 	box-sizing: border-box;
 	display: flex;

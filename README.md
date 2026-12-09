@@ -308,6 +308,12 @@ A box with `height={expand}` is rendered within another element of the same size
 
 #### overflow
 
+`overflow` is what a box does with content that does not fit in it. It changes no length and no position: a box that clips or scrolls is the same size, in the same place, with children of the same sizes in the same places, as it would be with visible overflow.
+
+A scrollbar never takes space. Where the platform's scrollbar is displayed over the content, it is used as it is. Where the platform's scrollbar would take space from the content, it is not displayed, and one that is displayed over the content is rendered in its place: along the same edges, and displayed whenever there is something to scroll. Scrolling itself is always the platform's.
+
+A box that clips or scrolls is rendered within another element of the same size, which takes its place in its parent.
+
 Note that `scroll_x` hides overflow on the `y` axis and `scroll_y` hides overflow on the `x` axis. This is by necessity, as there cannot be overflow across a scrollbar.
 
 ##### `overflow.clip`
@@ -316,11 +322,11 @@ Hide all overflow.
 
 ##### `overflow.clip_x`
 
-Hide overflow on the `x` axis.
+Hide overflow on the `x` axis. Overflow on the `y` axis is rendered.
 
 ##### `overflow.clip_y`
 
-Hide overflow on the `y` axis.
+Hide overflow on the `y` axis. Overflow on the `x` axis is rendered.
 
 ##### `overflow.scroll ({ overscroll = { x = overscroll_default, y = overscroll_default } })`
 
@@ -361,6 +367,8 @@ A relative is a component that is expressed in the `ascended`, `background`, `de
 A relative is positioned and sized relative to the layout box (origin) on which it is expressed.
 
 A relative has no effect on the size or position of its origin or its origin's children.
+
+A relative is attached to its origin, and is not part of its origin's content. When its origin [clips or scrolls](#overflow) its content, a `background` or `foreground` relative stays where it is, is not clipped, and has no effect on how far the content can be scrolled. A relative that should move with the content belongs on the content.
 
 Relatives use properties `anchor_x` and `anchor_y` to express x and y position relative to the origin box.
 
