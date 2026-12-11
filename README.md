@@ -281,6 +281,8 @@ Siblings with `grow ({ factor: 1 })` will grow by equal amounts.
 
 `grow` is shorthand for `grow ({ factor: 1 })`.
 
+A child of a `Row` with `height={grow}` is rendered within another element, which takes its place in the row and is the height of the row. That is what allows the box to be taller than the row where its content is, with its height known to its children.
+
 ##### `content`
 
 `content` means to be same length as content (what is in the box). This is the default value for box `height` and `width`.

@@ -24,6 +24,7 @@ const compute_style_for_cross_axis_height = (length, parent_length) => {
 				?
 					{
 						// `alignSelf: 'stretch'` is necessary because percentage height doesn't work on children of flex rows.
+						// For a child of a row, this is the style of the box's wrapper, which makes it no less than the height of its content (see `Row.jsx`).
 						alignSelf: 'stretch'
 					}
 				:
