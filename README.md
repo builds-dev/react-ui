@@ -8,7 +8,16 @@ Inspired by [elm-ui](https://github.com/mdgriffith/elm-ui).
 
 ### mount
 
-A UI is mounted in a container: the viewport, or an element. Its root, a [layout box](#layout-boxes), is laid out as the child of a row whose height and width are those of the container, or those of the UI where it is larger, as a page grows to fit its content. So a root with `fill` lengths has the size of the container, and one with `content` lengths the size of its content.
+A UI is mounted in a container: the viewport, or an element. Its root, a [layout box](#layout-boxes), is laid out as the child of a row with the height and width of the container, so its lengths mean what they mean anywhere else. In the viewport, the height of a root with each [length](#length) is:
+
+- `px`: that height.
+- `ratio`: that ratio of the viewport's height.
+- `fill`: the viewport's height.
+- `content`: the height of its content, less than the viewport's or more.
+- `grow`: the height of its content, but no less than the viewport's.
+- `expand`: the height of its content, but no more than the viewport's.
+
+A root larger than its container overflows it, as any box larger than its parent does.
 
 Mounting adds one element to the page, and changes nothing else but what `mount_to_body` says, so any number of UIs can be mounted, in the same container or one within another, and each is laid out as it would be alone, within a `Stack` of its own.
 
@@ -25,9 +34,9 @@ render({ name: 'world' })
 
 #### `mount_to_body (options) (component)`
 
-The container is the viewport. The UI is in the body's flow, as the content of a page is, so where it is taller or wider than the viewport the document scrolls, as any page does. While a UI is mounted to it, the body has no margin or padding, by a rule that the application's own style for the body overrides.
+The container is the viewport. It is in the body's flow, as the content of a page is, and what overflows it scrolls the document, as on any page whose `html` and `body` have `height: 100%`. While a UI is mounted to it, the body has no margin or padding, by a rule that the application's own style for the body overrides. Each UI mounted to the body has a viewport of its own, after those of the UIs mounted before it, so a UI that overflows its container overlaps those that follow.
 
-The container is at least as tall as the viewport with the browser's interface shown (`svh`), so on a phone a page that fits does not reach below the screen.
+The container is as tall as the viewport with the browser's interface shown (`svh`), so on a phone a page that fits does not reach below the screen.
 
 `options.document` is the document whose viewport to mount in, such as an iframe's (default: the document the library is evaluated in).
 

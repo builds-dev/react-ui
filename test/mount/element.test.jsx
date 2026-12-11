@@ -1,6 +1,6 @@
 import * as assert from 'uvu/assert'
 import React from 'react'
-import { Box, fill, mount_to_element, ratio } from '../../src/index.js'
+import { Box, expand, fill, mount_to_element, ratio } from '../../src/index.js'
 import { act } from '../../test/util.js'
 
 /*
@@ -35,6 +35,15 @@ export default async () => {
 	assert.equal(size(host.querySelector('.root')), [ 150, 50 ], 'a root with ratio lengths has that ratio of the element\'s content box')
 	await act(mounted.unmount)
 
+	mounted = await mount(host, <Box class_name='root' height={expand}><Box height={600} width={20}/></Box>)
+	assert.equal(size(host.querySelector('.root'))[1], 200, 'a root with expand height and content taller than the element is as tall as the element\'s content box')
+	await act(mounted.unmount)
+
+	mounted = await mount(host, <Box class_name='root'><Box height={600} width={20}/></Box>)
+	assert.equal(size(host.querySelector('.root'))[1], 600, 'a root with content height is as tall as its content')
+	assert.equal(size(host), [ 320, 220 ], 'and where that is taller than the element, it overflows the element, which is left as it is')
+	await act(mounted.unmount)
+
 	const a = await mount(host, <Box class_name='a' width={ratio(0.5)} height={fill}>a</Box>)
 	const b = await mount(host, <Box class_name='b' width={fill} height={fill}>b</Box>)
 	assert.equal(size(host.querySelector('.a')), [ 150, 200 ], 'each of two mounts in an element is as it would be alone')
@@ -52,6 +61,14 @@ export default async () => {
 
 	mounted = await mount(host, <Box class_name='root' width={fill} height={fill}><Box height={80} width={20}/></Box>)
 	assert.equal(size(host.querySelector('.root'))[1], 0, 'where the element\'s height comes from its content, a root with fill height has none')
+	await act(mounted.unmount)
+
+	// An element whose width comes from its content.
+	host.style.width = ''
+	host.style.position = 'absolute'
+	mounted = await mount(host, <Box class_name='root'><Box height={80} width={120}/></Box>)
+	assert.equal(size(host.querySelector('.root')), [ 120, 80 ], 'where the element\'s width comes from its content, a root with content width is as wide as its content')
+	assert.equal(size(host), [ 140, 100 ], 'and the element is as wide as the root (with its padding)')
 	await act(mounted.unmount)
 
 	host.remove()

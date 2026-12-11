@@ -137,7 +137,7 @@ const run = async supported => {
 		)
 	}
 
-	// as the root, its parent is the height of the viewport, or of its content if that is taller, so it is always the height of its content
+	// as the root, its parent is the viewport, so it is the height of its content, but no taller than the viewport
 	{
 		const viewport_height = document.documentElement.clientHeight
 		for (const [ case_name, children ] of Object.entries({
@@ -151,10 +151,16 @@ const run = async supported => {
 					</Column>
 			}))
 			await painted()
+			const expected_height = Math.min(children.reduce((sum, child) => sum + child.content, 0), viewport_height)
 			assert_lengths(
-				[ height(subject()), ...children.map((_, index) => height(document.querySelector(`.child${index}`))) ],
-				[ children.reduce((sum, child) => sum + child.content, 0), ...children.map(child => child.content) ],
-				`${path}as the root, ${case_name}, is the height of its content, as are its children.`
+				[ height(subject()) ],
+				[ expected_height ],
+				`${path}as the root, ${case_name}, is the height of its content, but no taller than the viewport.`
+			)
+			assert_lengths(
+				children.map((_, index) => height(document.querySelector(`.child${index}`))),
+				compute_expected_lengths(children, expected_height),
+				`${path}as the root, ${case_name}, has children that share its height.`
 			)
 		}
 	}

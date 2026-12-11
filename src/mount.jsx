@@ -5,8 +5,9 @@ import { inject_style } from './util/inject_style.js'
 import { Ui_Context } from './Ui_Context.jsx'
 
 /*
-	A UI is mounted in a container: an element, or the viewport. Its root is laid out as the child of a row whose height and width are those of the container,
-	or those of the UI if it is larger: the container grows to fit what is in it, as a page does (see `Ui_Context`).
+	A UI is mounted in a container: an element, or the viewport. Its root is laid out as the child of a row with the height and width of the container,
+	so every length of the root means what it means anywhere else: a root with `fill` height has the container's height, one with `expand` height the height of its content,
+	but no more than the container's, one with `content` or `grow` height can be taller than the container, and where it is, it overflows the container, as any box overflows its parent.
 	Mounting adds one element to the page, which holds the container, and changes nothing else,
 	so that any number of UIs can be mounted, in the same container or one within another, and each is as it would be alone.
 
@@ -14,18 +15,18 @@ import { Ui_Context } from './Ui_Context.jsx'
 		Where a length of the element comes from its content, the container has no length on that axis but what the UI gives it,
 		and a root whose length on that axis is `fill` has no length, as for any child of a box whose length comes from its content.
 	`mount_to_body (options) (App)`: the container is the viewport (of `options.document`, by default the document the library is evaluated in).
-		The element mounting adds is the last child of the body, in the body's flow, as the content of a page is, so that the document scrolls as any page does
-		where the container is taller or wider than the viewport, and prints as any page does. While a UI is mounted to it, the body has no margin or padding,
+		The element mounting adds is the last child of the body, in the body's flow, as the content of a page is, and what overflows it scrolls the document, as on any page
+		(it is as a page whose `html` and `body` have `height: 100%`), and prints as any page does. While a UI is mounted to it, the body has no margin or padding,
 		by a rule of its own that the application's style can override (the body is otherwise left as it is).
-		Its height is at least that of the viewport with the browser's interface shown (`svh`): on a phone, `vh` is the height with the address bar hidden,
+		Its height is that of the viewport with the browser's interface shown (`svh`): on a phone, `vh` is the height with the address bar hidden,
 		which a page that does not scroll never hides, so its bottom would be off the screen.
 
 	Each returns `{ render, unmount }`: `render (props)` renders `App` with `props`, and `unmount ()` unmounts it and removes the element mounting added.
 	The document or shadow root the container is in has a copy of the library's style sheet from before the first render.
 
-	The element added (the frame) is at least as large as the container, and grows to fit what is in it. It is a flex row whose only item, the root element, is stretched to its height:
-	the height of a stretched item is definite, so that a root whose height is `fill` or a ratio has the height of the container.
-	(The frame's own height is not definite where it comes from what is in it, which is why the root element is not the frame itself.)
+	The element added (the frame) is the size of the container. It is a flex row whose only item, the root element, is stretched to its height:
+	the height of a stretched item is definite, so that a root whose height is `fill`, `expand` or a ratio has its length from the container's height
+	even where the frame's own height is not definite (in an element whose height comes from its content).
 */
 
 const container_css = `
@@ -40,7 +41,7 @@ const frame_css = `
 	${container_css}
 	box-sizing: border-box;
 	width: 100%;
-	min-height: 100%;
+	height: 100%;
 `
 
 const mount_frame = define_class('mount_frame', frame_css)
@@ -48,8 +49,8 @@ const mount_frame = define_class('mount_frame', frame_css)
 // `100vh` is for browsers without `svh` (before 2022).
 const viewport_mount_frame = define_class('viewport_mount_frame', `
 	${frame_css}
-	min-height: 100vh;
-	min-height: 100svh;
+	height: 100vh;
+	height: 100svh;
 `)
 
 // The rule that takes the body's margin and padding away, in each document, while a UI is mounted to its body: how many are, and the rule's `style` element.
@@ -75,9 +76,11 @@ const use_body_rule = document => {
 	}
 }
 
+// The root element is the width of the frame, which a flex item is not where its content is wider (its minimum width is otherwise that of its content).
 const root_element = define_class('root_element', `
 	${container_css}
 	flex: 1 1 100%;
+	min-width: 0;
 	align-self: stretch;
 `)
 
