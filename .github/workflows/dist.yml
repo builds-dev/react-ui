@@ -7,8 +7,13 @@ on:
 jobs:
   dist:
     runs-on: ubuntu-latest
+    permissions:
+      # Pushes the dist branch and tag.
+      contents: write
+      # Publishes to npm as a trusted publisher (OIDC), without a token.
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: dist
           fetch-depth: 0
@@ -16,9 +21,12 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
       - run: git merge origin/main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
+          # Trusted publishing needs npm 11.5.1 or later, which Node 24 has.
           node-version: 24.x
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - run: npm ci
       # The libraries of the system that Playwright's browsers use. `npm test` fetches the browsers into local/.
       - run: sudo env "PATH=$PATH" node node_modules/playwright-core/cli.js install-deps chromium firefox webkit
@@ -30,7 +38,4 @@ jobs:
           git diff --quiet && git diff --staged --quiet || git commit -m "$TAG"
           git tag -a "$TAG" -m "$TAG"
       - run: git push --follow-tags
-      - uses: JS-DevTools/npm-publish@v1
-        with:
-          access: public
-          token: ${{ secrets.NPM_ACCESS_TOKEN }}
+      - run: npm publish --access public
