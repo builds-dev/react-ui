@@ -10,7 +10,7 @@ jobs:
     permissions:
       # Pushes the dist branch and tag.
       contents: write
-      # Publishes to npm as a trusted publisher (OIDC), without a token.
+      # Stages the version on npm as a trusted publisher (OIDC), without a token.
       id-token: write
     steps:
       - uses: actions/checkout@v6
@@ -38,4 +38,7 @@ jobs:
           git diff --quiet && git diff --staged --quiet || git commit -m "$TAG"
           git tag -a "$TAG" -m "$TAG"
       - run: git push --follow-tags
-      - run: npm publish --access public
+      # Staged publishing needs npm 11.15.0 or later, and Node 24 may come with an earlier one.
+      - run: npm install -g npm@11
+      # The version is not public until a maintainer approves it, with 2FA, on npmjs.com or with `npm stage approve`.
+      - run: npm stage publish --access public
