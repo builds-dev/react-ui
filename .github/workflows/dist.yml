@@ -7,8 +7,13 @@ on:
 jobs:
   dist:
     runs-on: ubuntu-latest
+    permissions:
+      # Pushes the dist branch and tag.
+      contents: write
+      # Stages the version on npm as a trusted publisher (OIDC), without a token.
+      id-token: write
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
         with:
           ref: dist
           fetch-depth: 0
@@ -16,11 +21,16 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
       - run: git merge origin/main
-      - uses: actions/setup-node@v3
+      - uses: actions/setup-node@v6
         with:
-          node-version: 19.x
+          # Trusted publishing needs npm 11.5.1 or later, which Node 24 has.
+          node-version: 24.x
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - run: npm ci
-      - run: npm test
+      # The libraries of the system that Playwright's browsers use. `npm test` fetches the browsers into local/.
+      - run: sudo env "PATH=$PATH" node node_modules/playwright-core/cli.js install-deps chromium firefox webkit
+      - run: npm test -- --react=all
       - run: npm run build
       - run: |
           git add --force ./dist
@@ -28,7 +38,7 @@ jobs:
           git diff --quiet && git diff --staged --quiet || git commit -m "$TAG"
           git tag -a "$TAG" -m "$TAG"
       - run: git push --follow-tags
-      - uses: JS-DevTools/npm-publish@v1
-        with:
-          access: public
-          token: ${{ secrets.NPM_ACCESS_TOKEN }}
+      # Staged publishing needs npm 11.15.0 or later, and Node 24 may come with an earlier one.
+      - run: npm install -g npm@11
+      # The version is not public until a maintainer approves it, with 2FA, on npmjs.com or with `npm stage approve`.
+      - run: npm stage publish --access public

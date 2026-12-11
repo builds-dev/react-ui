@@ -1,11 +1,11 @@
-import { act as _act } from 'react-dom/test-utils'
+import { act as _act } from 'react'
 
 export const act = f => {
 	let value
 	const promise = _act((...args) => {
 		value = f(...args)
 	})
-	// react-dom act() returns a thenable whose .then() doesn't return a thenable, so convert it into a Promise
+	// act() returns a thenable whose .then() may not return a thenable, so convert it into a Promise
 	return Promise.resolve(promise)
 		.then(() => value)
 }

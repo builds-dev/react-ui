@@ -1,4 +1,3 @@
-import { createRoot } from 'react-dom/client'
 import React, {
 	cloneElement,
 	createContext,
@@ -7,11 +6,12 @@ import React, {
 	useState
 } from 'react'
 import { map, map_all } from './util/react.js'
-import { to_css_value } from './length.js'
+import { compute_expand_height_relative } from './Expand_height.jsx'
 import {
-	Box_child_computation_context,
-	Box_child_position_style_context
-} from './Box_child_style_context.js'
+	compute_height_style_for_distant_relative,
+	compute_width_style_for_distant_relative
+} from './layout.js'
+import { Box_child_context, box_child_context_value } from './Box_child_style_context.js'
 import { identity } from './util/identity.js'
 
 const random_id = () =>
@@ -41,33 +41,60 @@ const assign_keys = elements =>
 				: null
 		)
 
-const compute_style_for_distant_length = (length_name, min_length_name) => parent_px => length => {
-	const { type, value } = length
-	if (type === 'grow') {
-		return {
-			[length_name]: 'max-content',
-			[min_length_name]: value.factor > 0 ? parent_px : 'auto'
+/*
+	The boxes that have `ascended` or `descended` relatives are measured every frame, so that their relatives follow them wherever they go.
+	One loop measures all of them, rather than one loop for each, which cost a callback for each box every frame.
+	Nothing changes layout between the measurements of one frame, so each node is measured once per frame however many need it
+	(every member of a `Stack` needs the position of the `Stack`'s origin).
+*/
+const followers = new Set()
+const frame_rects = new Map()
+let frame_request_id = null
+
+const measure = node => {
+	let rect = frame_rects.get(node)
+	if (rect === undefined) {
+		rect = node.getBoundingClientRect()
+		frame_rects.set(node, rect)
+	}
+	return rect
+}
+
+const on_frame = () => {
+	frame_request_id = null
+	for (const follower of followers) {
+		try {
+			follower()
+		} catch (error) {
+			// As when each box had a loop of its own: one whose measurement fails is no longer followed, the others still are, and the error is still reported.
+			followers.delete(follower)
+			if (typeof reportError === 'function') {
+				reportError(error)
+			} else {
+				setTimeout(() => { throw error })
+			}
 		}
-	} else if (type === 'fill') {
-		return {
-			[length_name]: '0px',
-			[min_length_name]: value.factor > 0
-				? `min(${parent_px}px, ${to_css_value(value.maximum)})`
-				: '0px'
-		}
-	} else if (type === 'ratio') {
-		return {
-			[length_name]: parent_px * value + 'px'
-		}
-	} else {
-		return {
-			[length_name]: to_css_value(length)
-		}
+	}
+	frame_rects.clear()
+	if (followers.size > 0 && frame_request_id === null) {
+		frame_request_id = window.requestAnimationFrame(on_frame)
 	}
 }
 
-const compute_style_for_distant_height = compute_style_for_distant_length ('height', 'minHeight')
-const compute_style_for_distant_width = compute_style_for_distant_length ('width', 'minWidth')
+// Calls `follower` every frame, from the next one, until the returned function is called.
+const follow = follower => {
+	followers.add(follower)
+	if (frame_request_id === null) {
+		frame_request_id = window.requestAnimationFrame(on_frame)
+	}
+	return () => {
+		followers.delete(follower)
+		if (followers.size === 0 && frame_request_id !== null) {
+			window.cancelAnimationFrame(frame_request_id)
+			frame_request_id = null
+		}
+	}
+}
 
 const Representative = ({ node, origin_node, children }) => {
 	const [ node_height, set_node_height ] = useState(0)
@@ -79,39 +106,33 @@ const Representative = ({ node, origin_node, children }) => {
 			if (!node) {
 				return
 			}
-			let frame_request_id
 			let cached_rect = {}
 			let cached_origin_rect = {}
-			const loop = () => {
-				frame_request_id = window.requestAnimationFrame(() => {
-					const rect = node.getBoundingClientRect()
-					const origin_rect = origin_node.getBoundingClientRect()
-					if (rect.height !== cached_rect.height) {
-						set_node_height(rect.height)
-					}
-					if (rect.width !== cached_rect.width) {
-						set_node_width(rect.width)
-					}
-					if (rect.left !== cached_rect.left || rect.top !== cached_rect.top || origin_rect.left !== cached_origin_rect.left || origin_rect.top !== cached_origin_rect.top) {
-						set_position_offset({ left: rect.left - origin_rect.left, top: rect.top - origin_rect.top })
-					}
-					cached_rect = rect
-					cached_origin_rect = origin_rect
-					loop()
-				})
-			}
-			loop()
-			return () => window.cancelAnimationFrame(frame_request_id)
+			return follow(() => {
+				const rect = measure(node)
+				const origin_rect = measure(origin_node)
+				if (rect.height !== cached_rect.height) {
+					set_node_height(rect.height)
+				}
+				if (rect.width !== cached_rect.width) {
+					set_node_width(rect.width)
+				}
+				if (rect.left !== cached_rect.left || rect.top !== cached_rect.top || origin_rect.left !== cached_origin_rect.left || origin_rect.top !== cached_origin_rect.top) {
+					set_position_offset({ left: rect.left - origin_rect.left, top: rect.top - origin_rect.top })
+				}
+				cached_rect = rect
+				cached_origin_rect = origin_rect
+			})
 		},
 		[ node ]
 	)
 
 	const box_child_height_style_context_value = map
-		(compute_style_for_distant_height)
+		(compute_height_style_for_distant_relative)
 		(node_height)
 
 	const box_child_width_style_context_value = map
-		(compute_style_for_distant_width)
+		(compute_width_style_for_distant_relative)
 		(node_width)
 
 	const box_child_position_style_context_value = map_all
@@ -126,19 +147,25 @@ const Representative = ({ node, origin_node, children }) => {
 		)
 		(position_offset, node_height, node_width)
 
-	// TODO: useMemo? All the child height/width context stuff is an inefficient mess.
-	const child_computation_context_value = (height, width) => [
-		box_child_height_style_context_value (height),
-		box_child_width_style_context_value (width),
-		identity
-	]
+	// The same function for as long as the measured lengths of the origin are the same, so that the relatives are not re-rendered for nothing (see `Layout_box.jsx`).
+	const child_computation_context_value = map_all
+		((height_style_for, width_style_for) => (height, width) => {
+			const height_style = height_style_for (height)
+			const width_style = width_style_for (width)
+			return height.type === 'expand'
+				? compute_expand_height_relative (height_style, width_style)
+				: [ height_style, width_style, identity ]
+		})
+		(box_child_height_style_context_value, box_child_width_style_context_value)
+
+	const child_context_value = map_all
+		(box_child_context_value)
+		(child_computation_context_value, box_child_position_style_context_value)
 
 	return (
-		<Box_child_computation_context.Provider value={child_computation_context_value}>
-			<Box_child_position_style_context.Provider value={box_child_position_style_context_value}>
-				{children}
-			</Box_child_position_style_context.Provider>
-		</Box_child_computation_context.Provider>
+		<Box_child_context.Provider value={child_context_value}>
+			{children}
+		</Box_child_context.Provider>
 	)
 }
 
@@ -182,16 +209,28 @@ export const Stack = ({ children }) => {
 
 				state.members.set(node, index)
 				state.indexes.set(index, node)
+				/*
+					The groups at `index` were copied to `index + 1` above, and belong to the member that was at `index`.
+					A member that registers for only one of ascendants and descendants never replaces the other, so both are cleared here;
+					otherwise the group of the other member would be rendered twice, with the same key.
+				*/
+				state.ascendant_groups[index] = undefined
+				state.descendant_groups[index] = undefined
 
 				return {
 					update_ascendants: ascendants => {
 						const index = state.members.get(node)
-						state.ascendant_groups[index] = <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(ascendants)}</Representative>
+						// A box with no ascendants (but some descendants) has no group, rather than an empty one, which would still follow the box from frame to frame.
+						state.ascendant_groups[index] = ascendants.length
+							? <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(ascendants)}</Representative>
+							: undefined
 						set_ascendants(state.ascendant_groups.flat())
 					},
 					update_descendants: descendants => {
 						const index = state.members.get(node)
-						state.descendant_groups[index] = <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(descendants)}</Representative>
+						state.descendant_groups[index] = descendants.length
+							? <Representative key={id} node={node} origin_node={stack_dom_ref.current.parentNode}>{assign_keys(descendants)}</Representative>
+							: undefined
 						set_descendants(state.descendant_groups.flat())
 					},
 					unregister: () => {

@@ -8,11 +8,43 @@ Inspired by [elm-ui](https://github.com/mdgriffith/elm-ui).
 
 ### mount
 
-#### `mount_to_body (options) (layout_box)`
+A UI is mounted in a container: the viewport, or an element. Its root, a [layout box](#layout-boxes), is laid out as the child of a row with the height and width of the container, so its lengths mean what they mean anywhere else. In the viewport, the height of a root with each [length](#length) is:
 
-Mounts a [layout box](#layout-boxes) to the dom body, within a `Stack`.
+- `px`: that height.
+- `ratio`: that ratio of the viewport's height.
+- `fill`: the viewport's height.
+- `content`: the height of its content, less than the viewport's or more.
+- `grow`: the height of its content, but no less than the viewport's.
+- `expand`: the height of its content, but no more than the viewport's.
 
-Options are not implemented yet, so pass an empty object.
+A root larger than its container overflows it, as any box larger than its parent does.
+
+Mounting adds one element to the page, and changes nothing else but what `mount_to_body` says, so any number of UIs can be mounted, in the same container or one within another, and each is laid out as it would be alone, within a `Stack` of its own.
+
+Each returns `{ render, unmount }`: `render (props)` renders the component with `props`, and `unmount ()` unmounts it and removes what mounting added.
+
+```jsx
+import { Box, fill, mount_to_body } from '#ui'
+
+const { render, unmount } = mount_to_body ({}) (({ name }) =>
+	<Box width={fill} height={fill}>Hello, {name}</Box>
+)
+render({ name: 'world' })
+```
+
+#### `mount_to_body (options) (component)`
+
+The container is the viewport. It is in the body's flow, as the content of a page is, and what overflows it scrolls the document, as on any page whose `html` and `body` have `height: 100%`. While a UI is mounted to it, the body has no margin or padding, by a rule that the application's own style for the body overrides. Each UI mounted to the body has a viewport of its own, after those of the UIs mounted before it, so a UI that overflows its container overlaps those that follow.
+
+The container is as tall as the viewport with the browser's interface shown (`svh`), so on a phone a page that fits does not reach below the screen.
+
+`options.document` is the document whose viewport to mount in, such as an iframe's (default: the document the library is evaluated in).
+
+#### `mount_to_element (element) (options) (component)`
+
+The container is the element's content box. The element is left as it is, and what mounting adds is its last child. Where a length of the element comes from its content, a root with `fill` length on that axis has none, as for any child of a box whose length comes from its content.
+
+The element can be in a shadow root, in another document, or within another UI.
 
 ### Layout boxes
 
@@ -258,6 +290,8 @@ Siblings with `grow ({ factor: 1 })` will grow by equal amounts.
 
 `grow` is shorthand for `grow ({ factor: 1 })`.
 
+A child of a `Row` with `height={grow}` is rendered within another element, which takes its place in the row and is the height of the row. That is what allows the box to be taller than the row where its content is, with its height known to its children.
+
 ##### `content`
 
 `content` means to be same length as content (what is in the box). This is the default value for box `height` and `width`.
@@ -266,11 +300,39 @@ Siblings with `grow ({ factor: 1 })` will grow by equal amounts.
 
 ##### `expand`, `expand({ factor = 1 })`
 
-**NOTE:** `expand` does not work as a value of `height` on children of `Column` due to implementation difficulty. Help is welcome!
-
-`expand` means the length is expanded by content, within a portion of parent length, which is distributed according to `factor`.
+`expand` means to be the same length as content, but no greater than a portion of parent length, which is distributed according to `factor`.
 
 `expand` is shorthand for `expand ({ factor: 1 })`
+
+When there is enough parent length for every `expand` sibling to be the length of its content, each is, and the length that remains is for `grow` and `fill` siblings.
+
+When there is not, the parent length not claimed by other siblings (px lengths, `content` lengths, and the content lengths of `grow` siblings) is distributed among the `expand` siblings in proportion to `factor`. A sibling whose content is shorter than its portion is the length of its content, and the length it does not need is distributed among the others in the same way. `fill` siblings get no length.
+
+```jsx
+import { Box, Column, expand } from '#ui'
+
+<Column height={300}>
+	{/* The content of this box is shorter than its portion, so it has a height of 20. */}
+	<Box height={expand}>
+		<Box height={20}></Box>
+	</Box>
+	{/* The remaining 280 is distributed to these in proportion to factor, so they have heights of 70 and 210. */}
+	<Box height={expand}>
+		<Box height={500}></Box>
+	</Box>
+	<Box height={expand ({ factor: 3 })}>
+		<Box height={500}></Box>
+	</Box>
+</Column>
+```
+
+Factors only have meaning relative to each other: factors of `0.5` and `1` distribute length the same as factors of `1` and `2`. A box with `expand ({ factor: 0 })` has no length.
+
+Where a box does not share parent length with its siblings (the height of a child of a `Row`, the width of a child of a `Column`, and both lengths of a [relative](#relatives)), `expand` means to be the same length as content, but no greater than the parent length.
+
+A box with `height={expand}` is rendered within another element of the same size, which takes its place in its parent. That is what allows the height of the box to be known to its children in all cases.
+
+**NOTE:** Distributing height among `expand` children of a `Column` depends on browsers implementing `max-height: max-content` for children of a flex column. Chromium and WebKit do. Firefox does not yet ([bug 1672559](https://bugzilla.mozilla.org/show_bug.cgi?id=1672559)), so there, when a `Column` has more than one `expand` child, the browser still computes every length, but which children are limited to the height of their content and which to their portion is determined by script, whenever the lengths involved change, after layout and before paint. The lengths painted are the same as in other browsers. The differences are that code that measures boxes immediately after changing them, without waiting for a frame, can see lengths that are not final, and that script does not run when a page is laid out for print.
 
 ##### `fill`, `fill ({ factor = 1, maximum = Infinity })`
 
@@ -280,6 +342,12 @@ Siblings with `grow ({ factor: 1 })` will grow by equal amounts.
 
 #### overflow
 
+`overflow` is what a box does with content that does not fit in it. It changes no length and no position: a box that clips or scrolls is the same size, in the same place, with children of the same sizes in the same places, as it would be with visible overflow.
+
+A scrollbar never takes space. Where the platform's scrollbar is displayed over the content, it is used as it is. Where the platform's scrollbar would take space from the content, it is not displayed, and one that is displayed over the content is rendered in its place: along the same edges, and displayed whenever there is something to scroll. Scrolling itself is always the platform's.
+
+A box that clips or scrolls is rendered within another element of the same size, which takes its place in its parent.
+
 Note that `scroll_x` hides overflow on the `y` axis and `scroll_y` hides overflow on the `x` axis. This is by necessity, as there cannot be overflow across a scrollbar.
 
 ##### `overflow.clip`
@@ -288,11 +356,11 @@ Hide all overflow.
 
 ##### `overflow.clip_x`
 
-Hide overflow on the `x` axis.
+Hide overflow on the `x` axis. Overflow on the `y` axis is rendered.
 
 ##### `overflow.clip_y`
 
-Hide overflow on the `y` axis.
+Hide overflow on the `y` axis. Overflow on the `x` axis is rendered.
 
 ##### `overflow.scroll ({ overscroll = { x = overscroll_default, y = overscroll_default } })`
 
@@ -334,7 +402,22 @@ A relative is positioned and sized relative to the layout box (origin) on which 
 
 A relative has no effect on the size or position of its origin or its origin's children.
 
+A relative is attached to its origin, and is not part of its origin's content. When its origin [clips or scrolls](#overflow) its content, a `background` or `foreground` relative stays where it is, is not clipped, and has no effect on how far the content can be scrolled. A relative that should move with the content belongs on the content.
+
 Relatives use properties `anchor_x` and `anchor_y` to express x and y position relative to the origin box.
+
+The [lengths](#length) of a relative refer to its origin, in place of a parent. A relative shares the length of its origin with nothing, so on either axis:
+
+- `px` is a number of pixels.
+- `ratio` is a ratio of the origin length, however the origin gets its length.
+- `content` is the length of the relative's content.
+- `grow` is the length of the relative's content, but no less than the origin length.
+- `fill` is the origin length, but no greater than `maximum`. A `ratio` given as `maximum` is a ratio of the origin length.
+- `expand` is the length of the relative's content, but no greater than the origin length.
+
+A `factor` of 0 means no growth for `grow`, and no length for `fill` and `expand`. Other factors mean nothing to a relative, because there is nothing for it to share length with.
+
+The height and width of a relative do not depend on each other, nor on its anchors.
 
 ```jsx
 import { Box } from '#ui'
@@ -418,3 +501,18 @@ const App = () => {
 	</>
 }
 ```
+
+## React and Preact
+
+The library works with React 18 and 19, and with Preact through `preact/compat`. For Preact, alias `react` and `react-dom` to `preact/compat`, and `react-dom/client` to `preact/compat/client`, as [Preact's documentation](https://preactjs.com/guide/v10/getting-started#aliasing-react-to-preact) describes. `react` and `react-dom` are optional peer dependencies, so they are not installed beside Preact.
+
+## Development
+
+Only Node.js (20 or later) and npm are needed. After `npm install`:
+
+- `npm test` runs the tests in Chromium, Firefox and WebKit (Playwright's builds of them), with React 19. `npm test -- --react=all` runs them with React 18 and Preact as well, `--browsers=firefox` in one browser, and `npm test -- test/stack` (a file, a directory, or a glob) only some of them.
+- `npm run debug -- test/expand.x.jsx` serves tests, or pages for trying things (`*.x.jsx`), at http://localhost:10001, and reloads them when a file changes. What they render is left mounted, to be inspected.
+- `npm run build` builds `dist/`.
+- `npm run bench` compares how long two versions of the library take, and `npm run equivalence` whether they render the same documents (see `bench/run.js` and `bench/equivalence.js`).
+
+What these fetch (the browsers, and React 18 for its tests) and everything they write is in `local/`, which is not committed. Playwright's WebKit for Linux uses some of the system's libraries: where the system lacks any and has apt (Debian, Ubuntu), `npm test` downloads their packages, without installing them, and puts their libraries beside WebKit in `local/`.
